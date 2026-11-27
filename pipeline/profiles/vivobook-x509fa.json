@@ -1,0 +1,8 @@
+{
+ "comment": "vivobook-x509fa: conservative first-boot profile for the ASUS VivoBook X509FA. Reuses the existing non-Apple-PC generic target and its software-graphics OpenCore path; this is not yet a hardware-specific target and claims no UHD 620 acceleration, AX210 Wi-Fi, Bluetooth or audio support.",
+ "target": "generic",
+ "packs": [
+  "generic"
+ ],
+ "recipes": []
+}
