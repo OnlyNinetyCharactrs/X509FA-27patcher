@@ -265,6 +265,7 @@
     "EFI/OC/ACPI/SSDT-EC.aml": "3d1fa94e1d217a00511473b98f5c1e8f3290d66aacb188d2c337877750115686",
     "EFI/OC/ACPI/SSDT-PLUG.aml": "4375f905654291ea752c8525805f7203cfadec0857f893adf7b3e984731e0e4d",
     "EFI/OC/ACPI/SSDT-PNLF.aml": "a8aada737d48f7d069285be458d4da0797723add5b56a13c902faa73ae369ef6",
+    "EFI/OC/ACPI/SSDT-XOSI.aml": "0f274e7b60124ed5d344836e6e01a1380d187404bfe65652e790e679df172381",
     "EFI/OC/Drivers/HfsPlus.efi": "a55b5fff36578864ba6792c4c6369c71f6f35b61dd5a853ddf8583cd36c31d8f",
     "EFI/OC/Drivers/OpenCanopy.efi": "a92af4a7f6bbafb30abe0605a02d8746cafd7aa3006cf5fbc0b0ee9e795da879",
     "EFI/OC/Drivers/OpenRuntime.efi": "cf2df818f7510ca1be321f1ff6481fcbe246c92b16a905ffc5ff654158e05b66",
@@ -272,11 +273,7 @@
     "EFI/OC/OpenCore.efi": "11ba0b763d765fb82187214d1fa2ee5a9330f851461c12e34d532b7b91097875",
     "EFI/OC/Tools/OpenShell.efi": "6ea28271b19d610e77fe9f7717479a4daff1d26ffdd33cfbc8995a3a9c3bca58"
    },
-   "pending": {
-    "EFI/OC/ACPI/SSDT-XOSI.aml": "0 bytes in the archive the pins were made from (375 expected)",
-    "EFI/OC/Kexts/AppleALC.kext/Contents/MacOS/AppleALC": "truncated in the archive the pins were made from (3670016 of 3810852 bytes)",
-    "EFI/OC/Kexts/VoodooPS2Controller.kext/Contents/Info.plist": "0 bytes in the archive the pins were made from (4326 expected)"
-   }
+   "pending": {}
   },
   "opencore_reasons": {
    "acpi:SSDT-AWAC.aml": "UNTRACED: loaded by the user's working EFI for this laptop; an AWAC SSDT normally switches the firmware's AWAC clock off so the legacy RTC is used, which macOS needs on 300-series-and-later platforms. Its source and its match to the DSDT of BIOS X509FA.306 are not recorded; disassembling it against that DSDT settles it.",
@@ -351,7 +348,8 @@
   "kext_provenance": {
    "AppleALC.kext": {
     "files": {
-     "Contents/Info.plist": "55a7b8ff8868f7eba08acda3d7926a28f0a797780fdd73b0e155f157e122b185"
+     "Contents/Info.plist": "55a7b8ff8868f7eba08acda3d7926a28f0a797780fdd73b0e155f157e122b185",
+     "Contents/MacOS/AppleALC": "690b96189491b9d6f64aa552da6684714d80ade4ad4ec9027251c3257a2d16e8"
     },
     "kind": "user-efi",
     "note": "pinned as found in the reference EFI; not compared with the upstream release",
@@ -509,6 +507,7 @@
    },
    "VoodooPS2Controller.kext": {
     "files": {
+     "Contents/Info.plist": "8aa06881627cd459cdf293a2903037d2df47548ee5b3c66be179f86375fb3aa7",
      "Contents/MacOS/VoodooPS2Controller": "f78d6bf95fb403eccdebf3590015606d5ce4ea73bb78c3f1f20f03ce037b4e24",
      "Contents/PlugIns/VoodooInput.kext/Contents/Info.plist": "fd8d708b536ee2fc0937d96d2ec2346d18b61bf18d873ca39234b4257826f9bd",
      "Contents/PlugIns/VoodooInput.kext/Contents/MacOS/VoodooInput": "0fc8f18ed84ac3ba5141e19c89e498cc53c05adbb1e29950783071064e59e1f6",
@@ -522,7 +521,8 @@
     },
     "kind": "user-efi",
     "note": "pinned as found in the reference EFI; not compared with the upstream release",
-    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)"
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "2.3.7"
    },
    "WhateverGreen.kext": {
     "files": {

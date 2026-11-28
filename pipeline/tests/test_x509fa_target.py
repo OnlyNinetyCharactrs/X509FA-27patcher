@@ -92,6 +92,14 @@ class Pins(unittest.TestCase):
                 if item['Enabled']:
                     self.assertIn('%s/%s' % (folder, item['Path']), known)
 
+    def test_nothing_is_pending(self):
+        """The strict build needs it: every file of the EFI is pinned (the three first-pending files were restored)."""
+        self.assertEqual(self.PINS['pending'], {})
+        for path in ('EFI/OC/ACPI/SSDT-XOSI.aml',):
+            self.assertIn(path, self.PINS['files'])
+        self.assertIn('Contents/MacOS/AppleALC', DATA['kext_provenance']['AppleALC.kext']['files'])
+        self.assertIn('Contents/Info.plist', DATA['kext_provenance']['VoodooPS2Controller.kext']['files'])
+
     def test_pending_files_are_not_also_pinned(self):
         pending = self.PINS['pending']
         self.assertTrue(all(isinstance(why, str) and why for why in pending.values()))

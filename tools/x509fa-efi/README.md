@@ -46,18 +46,11 @@ out of `files` / `kext_provenance`. Pending fails closed: `verify`, the build an
 all refuse it. `--allow-pending` (build-efi.py and `verify`) lets a bring-up build go ahead; its record says
 `"reproducible": false`.
 
-Three files are pending, because the archive the pins were made from was damaged:
-
-- `EFI/OC/ACPI/SSDT-XOSI.aml`
-- `EFI/OC/Kexts/AppleALC.kext/Contents/MacOS/AppleALC`
-- `EFI/OC/Kexts/VoodooPS2Controller.kext/Contents/Info.plist`
-
-To clear them, run on the machine's real EFI folder (not the archive copy):
-
-    python3 tools/x509fa-efi/x509fa_efi.py pin /path/to/folder-holding-EFI --target pipeline/targets/x509fa.json --write
-
-Every pin the damaged copy could not hold is added, and the report must say `0 changed`. If it says anything
-changed, the real EFI differs from the one pinned; read the list before `--accept-changes`.
+Nothing is pending now. Three files were first pending, because the archive they were pinned from was damaged
+(`EFI/OC/ACPI/SSDT-XOSI.aml`, the `AppleALC` binary, VoodooPS2Controller's `Info.plist`). They were restored from
+a second copy of the same EFI only after that copy's CRC32 and size matched the ones the original archive itself
+records for them; the restored tree then matched the archive's recorded CRC32 and size for all 72 files. The pin
+run reported 3 added, 0 changed, 0 dropped.
 
 ## The reference EFI
 
@@ -72,6 +65,11 @@ changed, the real EFI differs from the one pinned; read the list before `--accep
   They are recorded in `platform_data.x509fa_efi.validator_findings`. The EFI works as it is on Sequoia, so the
   build keeps the config byte for byte; changing it is the owner's decision.
 - The config file is called `Config.plist` there; the build writes `config.plist`.
+- **`itlwm.kext/Contents/Info.plist` holds Wi-Fi network entries** (an SSID and password per network). The pin is the
+  SHA256 of the file as the original archive has it, with its placeholder entries. Putting a real network in that
+  file changes the file, so `verify` and the build refuse it until `pin --write --accept-changes` is run, and the
+  pin then holds a hash of a file that contains the password. Keep real credentials out of a repository, and
+  decide how the pin should treat that file before the EFI is installed.
 - The `Resources` folders are empty in the copy the pins were made from. `PickerMode` is `Builtin`, so OpenCanopy
   is not drawing a picker.
 
