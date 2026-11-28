@@ -1,0 +1,122 @@
+# x509fa-efi
+
+The ASUS VivoBook X509FA's EFI backend. `pipeline/stages/build-efi.py` builds the image's base ESP from the
+target's `"efi_build"`; for `pipeline/targets/x509fa.json` that is `"base": "x509fa"`: the machine's own working
+OpenCore EFI, checked against pins and copied as it is.
+
+This is the first, base-EFI-only stage. It makes a reproducible copy of the EFI that already works. It changes
+nothing in that EFI and adds nothing for macOS 27 (see "Not done yet").
+
+## What it does
+
+`x509fa_efi.py` (stdlib only):
+
+| command | what |
+|---|---|
+| `scan REFERENCE` | prints the pins a reference EFI would get |
+| `pin REFERENCE --target T [--write]` | compares the reference with the target's pins; `--write` adds new pins and fills pending ones. A pin that would change or go away is written only with `--accept-changes` |
+| `verify REFERENCE --target T [--allow-pending]` | every problem between the reference and the pins; exit 1 if any |
+| `sanitize CONFIG OUT` | the config with its machine identity blanked |
+
+`REFERENCE` is a folder holding `EFI/` as it is on the EFI partition. It is only ever read.
+
+### What is pinned
+
+In the target's `platform_data`:
+
+- `x509fa_efi.config`: SHA256 of the config with serial, MLB, system UUID and ROM blanked, whole and per top-level
+  section (so a failure names the section);
+- `x509fa_efi.quirks`: every Booter, Kernel and UEFI quirk value;
+- `x509fa_efi.device_properties`: SHA256 of each `DeviceProperties` entry;
+- `x509fa_efi.files`: SHA256 of every file under `EFI/` that is not inside a kext (SSDTs, drivers, tools,
+  OpenCore itself, flags files);
+- `kext_provenance`: for each kext bundle the SHA256 of each of its files, `kind` `user-efi`. This is the format
+  `patches/hao-opencore/src/config_reasons.py` already checks, so its `--kexts` step works unchanged;
+- `opencore_reasons`: a reason for every element of the config (kexts, SSDTs, quirks, DeviceProperties, NVRAM,
+  security), as the same checker requires. A reason that starts with `UNTRACED:` says what is not known yet.
+
+`verify` also refuses an enabled SSDT, driver, tool or kext whose file is not there, any file that is not pinned,
+and a config with an empty machine identity. The identity is never pinned, never written to a record, and copied
+with the config.
+
+### Pending pins
+
+A file whose bytes could not be taken intact when the pins were made is listed under `x509fa_efi.pending` and left
+out of `files` / `kext_provenance`. Pending fails closed: `verify`, the build and hao-opencore's provenance check
+all refuse it. `--allow-pending` (build-efi.py and `verify`) lets a bring-up build go ahead; its record says
+`"reproducible": false`.
+
+Three files are pending, because the archive the pins were made from was damaged:
+
+- `EFI/OC/ACPI/SSDT-XOSI.aml`
+- `EFI/OC/Kexts/AppleALC.kext/Contents/MacOS/AppleALC`
+- `EFI/OC/Kexts/VoodooPS2Controller.kext/Contents/Info.plist`
+
+To clear them, run on the machine's real EFI folder (not the archive copy):
+
+    python3 tools/x509fa-efi/x509fa_efi.py pin /path/to/folder-holding-EFI --target pipeline/targets/x509fa.json --write
+
+Every pin the damaged copy could not hold is added, and the report must say `0 changed`. If it says anything
+changed, the real EFI differs from the one pinned; read the list before `--accept-changes`.
+
+## The reference EFI
+
+- **OpenCore 1.0.8, not the pipeline's 1.0.5.** `OpenCore.efi`, `BOOTx64.efi`, `OpenRuntime.efi` and `OpenShell.efi`
+  are byte-identical to OpenCore 1.0.8 DEBUG; `OpenCanopy.efi` and `OpenVariableRuntimeDxe.efi` to 1.0.8 RELEASE;
+  `HfsPlus.efi` to the OcBinaryData build the `ocbinarydata_hfsplus` row pins. The config uses 1.0.8 keys that
+  1.0.5's `ocvalidate` rejects (`HideVerbose` in `UEFI.Drivers`). So this base keeps the reference's own binaries
+  and does not replace them with the `--opencore` archive, which is only recorded (with a warning when its version
+  differs).
+- **The config has four `ocvalidate` 1.0.8 findings.** `OpenCanopy.efi` is loaded while `PickerMode` is not
+  `External`; `OpenVariableRuntimeDxe.efi` lacks `LoadEarly` and `OpenRuntime.efi` should load early and after it.
+  They are recorded in `platform_data.x509fa_efi.validator_findings`. The EFI works as it is on Sequoia, so the
+  build keeps the config byte for byte; changing it is the owner's decision.
+- The config file is called `Config.plist` there; the build writes `config.plist`.
+- The `Resources` folders are empty in the copy the pins were made from. `PickerMode` is `Builtin`, so OpenCanopy
+  is not drawing a picker.
+
+## Wiring
+
+- `pipeline/targets/x509fa.json`: the hardware facts the owner reported (CPU i7-8565U, UHD 620 8086:3EA0 /
+  1043:1961, AX210 8086:2725 / 8086:0024, LPC 9D84, HDA 9DC8, SMBus 9DA3, host bridge 3E34, BIOS X509FA.306), the
+  `x509fa` base and the pins. The CPU flags are Intel's documented set for the part, not a capture: confirm with
+  `sysctl machdep.cpu.features machdep.cpu.leaf7_features` on the machine. GPU family `intel-cfl` is new in
+  `pipeline/patches.py`.
+- `packs/x509fa.json` (no recipe yet), `pipeline/profiles/x509fa-efi.json` and its generated set
+  `pipeline/sets/x509fa-efi.txt`. The set is the OS layer without `opencore-generic` (which would replace the EFI's
+  config with the QEMU reference's). The owner's `vivobook-x509fa` profile still targets `generic`, unchanged.
+- `pipeline/golden-run` maps base `x509fa` to the row `x509fa_reference_efi`.
+
+### The input row
+
+`golden-run` reads the EFI from the row `x509fa_reference_efi`. Make it from the machine's EFI folder:
+
+1. put the folder holding `EFI/` in the store, for example `store/artifacts/x509fa-reference-efi`;
+2. add `pipeline/inputs/common/x509fa_reference_efi` with one line: `- store/artifacts/x509fa-reference-efi`;
+3. `python3 pipeline/lock.py seal pipeline/inputs/common x509fa_reference_efi`;
+4. give the row an entry in `pipeline/release-classes.json` (it is not a release row).
+
+## Tests
+
+    python3 tools/x509fa-efi/tests/test_x509fa_efi.py      # the module, on a made-up EFI
+    python3 pipeline/tests/test_build_efi_x509fa.py        # the base in build-efi.py; the other bases unchanged
+    python3 pipeline/tests/test_x509fa_target.py           # the committed target against the sanitized config
+
+`tests/golden/config.sans-identity.plist` is the EFI's config with the identity blanked: it lets CI check that
+every element has a reason and that the pins are the config's, without the EFI. It is not what the build copies.
+
+## Not done yet
+
+These are the next, separate steps; none is attempted here.
+
+- **boot-args.** hao-opencore replaces `boot-args` wholesale. The reference's `alcid=48` (AppleALC layout) is lost
+  from the image until a pack carries it, so audio will not work.
+- **CryptexFixup and `-crypt_force_avx`** (the OS cryptex does not graft without them; the CPU has AVX2),
+  currently added only by `opencore-generic`.
+- **SMBIOS.** The reference sets `MacBookPro15,2`, which Tahoe's supported list no longer has.
+- **Kernel repairs.** hao-opencore's repairs and IntelCommpage were made for Ivy Bridge; whether Whiskey Lake needs
+  them is unknown.
+- **Input and Wi-Fi on macOS 27.** itlwm, the Voodoo kexts and the AX210's Bluetooth are unverified there.
+- **APFS driver.** The reference has none (`EnableJumpstart` is on, `GlobalConnect` off); the QEMU base adds one
+  for host-made containers. Whether this machine needs it is untested.
+- **A boot.** Nothing here has been built into an image or booted.

@@ -1,0 +1,152 @@
+"""pipeline/targets/x509fa.json: the committed hardware facts, reasons and pins, against the sanitized copy of the EFI's config."""
+import json
+from pathlib import Path
+import plistlib
+import runpy
+import unittest
+
+TOP = Path(__file__).resolve().parents[2]
+PATCHES = runpy.run_path(str(TOP/'pipeline/patches.py'))
+REASONS = runpy.run_path(str(TOP/'patches/hao-opencore/src/config_reasons.py'))
+MODULE = runpy.run_path(str(TOP/'tools/x509fa-efi/x509fa_efi.py'))
+TARGET = json.loads((TOP/'pipeline/targets/x509fa.json').read_text())
+DATA = TARGET['platform_data']
+GOLDEN = plistlib.loads((TOP/'tools/x509fa-efi/tests/golden/config.sans-identity.plist').read_bytes())
+
+
+class Hardware(unittest.TestCase):
+    def test_target_is_well_formed(self):
+        self.assertEqual(PATCHES['target_problems'](TARGET), [])
+        self.assertEqual(TARGET['efi_build']['base'], 'x509fa')
+        self.assertNotIn('generic', TARGET)          # not the generic baseline
+        self.assertNotIn('board_id', TARGET)         # non-Apple firmware: no pack detects it by board id
+        self.assertNotIn('opencore_generic', DATA)
+
+    def test_facts_the_owner_reported(self):
+        hardware = TARGET['facts']['hardware']
+        self.assertEqual((hardware['machine'], hardware['bios']), ('ASUS VivoBook X509FA', 'X509FA.306'))
+        pci = {d['role']: d for d in hardware['pci']}
+        self.assertEqual({r: d['id'] for r, d in pci.items()}, {
+            'host bridge': '8086:3E34', 'graphics': '8086:3EA0', 'LPC bridge': '8086:9D84',
+            'HD Audio controller': '8086:9DC8', 'SMBus': '8086:9DA3', 'Wi-Fi': '8086:2725'})
+        self.assertEqual(pci['graphics']['subsystem'], '1043:1961')
+        self.assertEqual(pci['Wi-Fi']['subsystem'], '8086:0024')
+        self.assertIn('AX210', pci['Wi-Fi']['name'])
+        self.assertEqual(len(hardware['audio']), 2)
+
+    def test_facts_requires_checks_against(self):
+        facts = PATCHES['target_facts'](TARGET)
+        self.assertEqual((facts['model'], facts['firmware'], facts['gpu']), ('MacBookPro15,2', 'none', {'intel-cfl'}))
+        self.assertIn('intel-cfl', PATCHES['GPUS'])
+        for feature in ('avx1.0', 'avx2', 'fma', 'bmi2', 'sse4.2'):
+            self.assertIn(feature, facts['cpu'])
+
+    def test_the_graphics_path_in_the_facts_is_the_one_the_config_sets(self):
+        path = next(d['path'] for d in TARGET['facts']['hardware']['pci'] if d['role'] == 'graphics')
+        self.assertIn(path, GOLDEN['DeviceProperties']['Add'])
+
+
+class Reasons(unittest.TestCase):
+    def reasons(self):
+        return REASONS['load_reasons'](data=DATA)
+
+    def test_every_element_has_a_reason_and_none_is_generic_only(self):
+        lacking = REASONS['missing'](GOLDEN, self.reasons(), DATA)
+        self.assertEqual(lacking, [])
+
+    def test_no_reason_of_the_target_is_dead(self):
+        elements = set(REASONS['elements'](GOLDEN))
+        self.assertEqual(sorted(set(DATA['opencore_reasons']) - elements), [])
+
+    def test_untraced_reasons_say_what_is_missing(self):
+        untraced = {k: v for k, v in DATA['opencore_reasons'].items() if v.startswith('UNTRACED:')}
+        self.assertGreater(len(untraced), 10)
+        for key, text in untraced.items():
+            self.assertGreater(len(text), 60, key)
+
+    def test_the_config_check_accepts_the_config_with_its_kext_pins(self):
+        """What hao-opencore's `config_reasons.py check CONFIG --kexts ...` needs: a provenance for every enabled bundle."""
+        bundles = {k['BundlePath'].split('/Contents/')[0] for k in GOLDEN['Kernel']['Add'] if k['Enabled']}
+        self.assertEqual(sorted(bundles), sorted(DATA['kext_provenance']))
+
+
+class Pins(unittest.TestCase):
+    PINS = DATA['x509fa_efi']
+
+    def test_the_pins_are_those_of_the_golden_config(self):
+        self.assertEqual(self.PINS['schema'], 1)
+        self.assertEqual(self.PINS['config'], MODULE['config_pins'](GOLDEN))
+        self.assertEqual(self.PINS['quirks'], MODULE['quirk_pins'](GOLDEN))
+        self.assertEqual(self.PINS['device_properties'], MODULE['device_pins'](GOLDEN))
+
+    def test_the_golden_config_holds_no_identity(self):
+        generic = GOLDEN['PlatformInfo']['Generic']
+        self.assertEqual({k: generic[k] for k in MODULE['GENERIC_IDENTITY']},
+                         {'SystemSerialNumber': '', 'MLB': '', 'SystemUUID': '', 'ROM': b''})
+        self.assertEqual(MODULE['sanitized'](GOLDEN), GOLDEN)
+
+    def test_every_enabled_file_is_pinned_or_pending(self):
+        known = set(self.PINS['files']) | set(self.PINS['pending'])
+        for section, key, folder in MODULE['ENTRIES']:
+            for item in GOLDEN[section][key]:
+                if item['Enabled']:
+                    self.assertIn('%s/%s' % (folder, item['Path']), known)
+
+    def test_pending_files_are_not_also_pinned(self):
+        pending = self.PINS['pending']
+        self.assertTrue(all(isinstance(why, str) and why for why in pending.values()))
+        for path in pending:
+            self.assertNotIn(path, self.PINS['files'])
+            parts = path.split('/')
+            if path.startswith('EFI/OC/Kexts/'):
+                bundle, inside = parts[3], '/'.join(parts[4:])
+                self.assertNotIn(inside, DATA['kext_provenance'][bundle]['files'])
+        self.assertNotIn('EFI/OC/Config.plist', self.PINS['files'])        # the config is pinned without its identity
+        self.assertNotIn('EFI/OC/config.plist', self.PINS['files'])
+
+    def test_kext_provenance_entries(self):
+        for name, entry in DATA['kext_provenance'].items():
+            self.assertEqual(entry['kind'], 'user-efi', name)
+            self.assertTrue(entry['files'], name)
+            for path, sha in entry['files'].items():
+                self.assertRegex(sha, r'^[0-9a-f]{64}$', '%s/%s' % (name, path))
+
+    def test_the_opencore_provenance_names_pinned_files(self):
+        listed = [p for paths in self.PINS['opencore']['matches'].values() for p in paths]
+        self.assertEqual(sorted(listed), sorted(p for p in self.PINS['files'] if p.endswith('.efi')))
+        self.assertEqual(self.PINS['opencore']['version'], '1.0.8')
+
+    def test_the_hfsplus_driver_is_the_one_the_repo_already_pins(self):
+        lines = [l.split('#', 1)[0].split() for l in (TOP/'pipeline/inputs/common/ocbinarydata_hfsplus').read_text().splitlines()
+                 if not l.lstrip().startswith('#')]
+        row = next(l for l in lines if l)[0]
+        self.assertEqual(self.PINS['files']['EFI/OC/Drivers/HfsPlus.efi'], row)
+
+
+class Wiring(unittest.TestCase):
+    def test_the_profile_makes_the_committed_set(self):
+        profile = TOP/'pipeline/profiles/x509fa-efi.json'
+        names = PATCHES['generate'](str(profile))
+        committed = [l.split('#')[0].strip() for l in (TOP/'pipeline/sets/x509fa-efi.txt').read_text().splitlines()]
+        self.assertEqual(names, [n for n in committed if n])
+        self.assertNotIn('opencore-generic', names)         # it would replace the EFI's config with the QEMU reference's
+        self.assertNotIn('opencore-mbp92', names)
+        self.assertIn('hao-opencore', names)
+
+    def test_the_set_plans_on_the_target(self):
+        plan = PATCHES['plan'](str(TOP/'pipeline/sets/x509fa-efi.txt'), str(TOP/'pipeline/targets/x509fa.json'),
+                               '26B131/25G342')
+        self.assertIn('hao-opencore', [name for _, name, *_ in plan])
+
+    def test_the_owners_generic_profile_is_untouched(self):
+        profile = json.loads((TOP/'pipeline/profiles/vivobook-x509fa.json').read_text())
+        self.assertEqual(profile['target'], 'generic')
+
+    def test_the_pack_is_named_by_the_profile_only(self):
+        pack = json.loads((TOP/'packs/x509fa.json').read_text())
+        self.assertTrue(pack['opt_in'])
+        self.assertEqual(PATCHES['detect_packs'](str(TOP/'pipeline/targets/x509fa.json')), ['base'])
+
+
+if __name__ == '__main__':
+    unittest.main()

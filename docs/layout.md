@@ -52,6 +52,12 @@ one, or with another `base`, before staging anything.
 - `"base": "qemu_reference"` (`generic`): the row `qemu_reference_efi` (OpenCore tested on OVMF:
   `EFI/BOOT/BOOTx64.efi`, `EFI/OC` with its drivers, kexts and `config.plist`), copied as
   `tools/kernel-foundation/vm_esp.py` copies it, with the release's binaries. No OCLP configuration; no `settings`.
+- `"base": "x509fa"` (`x509fa`): the row `x509fa_reference_efi`, the machine's own working EFI. It is checked
+  against the pins in the target's `platform_data` (`x509fa_efi`, `kext_provenance`: SHA256 of the config without
+  its machine identity, quirks, DeviceProperties, ACPI, drivers, tools and kexts) and then copied as it is, with its
+  own OpenCore binaries; the pipeline's OpenCore archive is only recorded. Nothing is generated or edited; no
+  `settings`. `--allow-pending` builds although a pin is pending and records the build as not reproducible. See
+  `tools/x509fa-efi/README.md`.
 
 ## Sets are generated
 

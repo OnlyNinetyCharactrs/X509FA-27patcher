@@ -1,0 +1,8 @@
+{
+ "comment": "ASUS VivoBook X509FA with its own OpenCore EFI (target x509fa): the OS layer plus the model pack x509fa, which has no recipe yet. The first, base-EFI-only stage: nothing here is specific to macOS 27 beyond the OS layer; no GPU, Wi-Fi, audio or input recipe, and no change to the EFI's config.",
+ "target": "x509fa",
+ "packs": [
+  "x509fa"
+ ],
+ "recipes": []
+}

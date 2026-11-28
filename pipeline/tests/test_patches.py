@@ -261,8 +261,10 @@ class NoProfileStops(unittest.TestCase):
     def test_every_target_has_its_profile(self):
         for t in (TOP / 'pipeline/targets').glob('*.json'):
             sets = patches.oclp_patchsets(t)                 # stops when the profile is missing
-            # only the generic target (software graphics) has an empty list: no OCLP patch sets
-            self.assertEqual(bool(sets), not json.loads(t.read_text()).get('generic'), t.name)
+            # only the generic target (software graphics) and a PC with its own EFI (efi_build base x509fa: no Apple
+            # firmware) have an empty list: no OCLP patch sets
+            j = json.loads(t.read_text())
+            self.assertEqual(bool(sets), not (j.get('generic') or j.get('efi_build', {}).get('base') == 'x509fa'), t.name)
 
 
 class DevPack(unittest.TestCase):

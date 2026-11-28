@@ -73,6 +73,10 @@ def opencore_row_of(recipe):
         raise SystemExit('assembly "opencore" is release or debug, not %r' % variant)
     return 'opencore_'+variant
 
+# The row holding the base tree of each "efi_build" base that has one (stages/build-efi.py --reference).
+REFERENCE_ROWS={'qemu_reference':'qemu_reference_efi','x509fa':'x509fa_reference_efi'}
+
+
 def q(value):
     return shlex.quote(str(value))
 
@@ -238,7 +242,7 @@ def hardware_overlay(recipe, inputs=True):
 
 def efi_build_of(recipe):
     """The target's "efi_build" (the base ESP stages/build-efi.py makes with the pinned OpenCore release: base "oclp",
-    the default, from the pinned OCLP source; base "qemu_reference" from the qemu_reference_efi row; the set's post
+    the default, from the pinned OCLP source; base "qemu_reference" from the qemu_reference_efi row; base "x509fa" from the x509fa_reference_efi row; the set's post
     recipes then complete it), or a refusal naming what is missing or unknown. Checked before anything is staged. The
     image's ESP never comes from another target's data: a target without "efi_build" has no ESP yet."""
     t=target_json(recipe)
@@ -541,8 +545,8 @@ def run(recipe_path, repository, work=None, record=None, base=None, timeout=1440
             state['optional']=json.loads((share/'optional.json').read_text());write(record/'build.json',state)
             shutil.copy2(share/'optional.json',record/'optional.json')
             opencore_row=opencore_row_of(recipe)
-            # base qemu_reference: the ESP's base tree is the qemu_reference_efi row
-            reference_row='qemu_reference_efi' if efi_build.get('base')=='qemu_reference' else None
+            # bases with their own tree (REFERENCE_ROWS): the ESP's base tree is that row
+            reference_row=REFERENCE_ROWS.get(efi_build.get('base'))
             used_rows=set(recipe['inputs'].values()) | {'kdk','python_arm64','python_x86_64','python_site','fl',opencore_row}
             if reference_row:used_rows.add(reference_row)
             for line in (share/'patches.txt').read_text().splitlines():

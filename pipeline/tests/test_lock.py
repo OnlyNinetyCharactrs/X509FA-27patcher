@@ -473,7 +473,13 @@ class Repo(unittest.TestCase):
             j = json.loads(t.read_text())
             # the generic target (software graphics) has no board id and no OCLP hardware; its ESP and OpenCore
             # configuration come with its model pack
-            want = {'model', 'facts'} if j.get('generic') else {'model', 'board_id', 'esp', 'oclp_hardware_profile'}
+            # a PC with its own EFI (efi_build base x509fa) has facts and an efi_build, and no Apple board id or ESP
+            if j.get('generic'):
+                want = {'model', 'facts'}
+            elif j.get('efi_build', {}).get('base') == 'x509fa':
+                want = {'model', 'facts', 'efi_build'}
+            else:
+                want = {'model', 'board_id', 'esp', 'oclp_hardware_profile'}
             self.assertTrue(want <= set(j), t.name)
 
     def test_run_needs_four_arguments(self):

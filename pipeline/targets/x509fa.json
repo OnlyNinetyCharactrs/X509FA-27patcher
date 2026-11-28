@@ -1,0 +1,549 @@
+{
+ "model": "MacBookPro15,2",
+ "comment": "ASUS VivoBook X509FA (Intel Core i7-8565U, UHD Graphics 620, Wi-Fi 6E AX210): the owner's own OpenCore EFI, kept as it is. Model MacBookPro15,2: the SMBIOS that EFI sets; Tahoe's list no longer has it (a model change is a later, tested step). Non-Apple firmware (BIOS X509FA.306): no board id, no OCLP patch sets, so detection selects only the OS layer; the image's model pack is named by its profile (pipeline/profiles/x509fa-efi.json).",
+ "efi_build": {
+  "base": "x509fa",
+  "comment": "The ESP base is the x509fa_reference_efi row: the owner's working EFI (OpenCore 1.0.8, its own binaries kept, its config unchanged), checked against platform_data.x509fa_efi and kext_provenance by tools/x509fa-efi before it is copied. No OCLP build, no generic reference tree."
+ },
+ "facts": {
+  "gpu": [
+   "intel-cfl"
+  ],
+  "firmware": "none",
+  "cpu": {
+   "class": "Whiskey Lake-U",
+   "why": "Intel Core i7-8565U (4 cores, 8 threads). The flags are the features Intel documents for this part (a Skylake-derived core with AVX2, FMA, BMI1/2, MOVBE, RDSEED, ADX, SMAP, SMEP), not a capture from the machine: confirm with sysctl machdep.cpu.features and machdep.cpu.leaf7_features on it.",
+   "flags": [
+    "FPU",
+    "VME",
+    "DE",
+    "PSE",
+    "TSC",
+    "MSR",
+    "PAE",
+    "MCE",
+    "CX8",
+    "APIC",
+    "SEP",
+    "MTRR",
+    "PGE",
+    "MCA",
+    "CMOV",
+    "PAT",
+    "PSE36",
+    "CLFSH",
+    "DS",
+    "ACPI",
+    "MMX",
+    "FXSR",
+    "SSE",
+    "SSE2",
+    "SS",
+    "HTT",
+    "TM",
+    "PBE",
+    "SSE3",
+    "PCLMULQDQ",
+    "DTES64",
+    "MON",
+    "DSCPL",
+    "VMX",
+    "SMX",
+    "EST",
+    "TM2",
+    "SSSE3",
+    "FMA",
+    "CX16",
+    "TPR",
+    "PDCM",
+    "SSE4.1",
+    "SSE4.2",
+    "x2APIC",
+    "MOVBE",
+    "POPCNT",
+    "AES",
+    "PCID",
+    "XSAVE",
+    "OSXSAVE",
+    "SEGLIM64",
+    "TSCTMR",
+    "AVX1.0",
+    "RDRAND",
+    "F16C"
+   ],
+   "leafs": [
+    "RDWRFSGS",
+    "SMEP",
+    "BMI1",
+    "AVX2",
+    "BMI2",
+    "ERMS",
+    "INVPCID",
+    "RDSEED",
+    "ADX",
+    "SMAP",
+    "CLFSOPT"
+   ]
+  },
+  "hardware": {
+   "machine": "ASUS VivoBook X509FA",
+   "bios": "X509FA.306",
+   "source": "reported by the owner of the machine (device ids and subsystem ids as the PCI bus lists them)",
+   "pci": [
+    {
+     "role": "host bridge",
+     "id": "8086:3E34"
+    },
+    {
+     "role": "graphics",
+     "id": "8086:3EA0",
+     "subsystem": "1043:1961",
+     "name": "Intel UHD Graphics 620",
+     "path": "PciRoot(0x0)/Pci(0x2,0x0)"
+    },
+    {
+     "role": "LPC bridge",
+     "id": "8086:9D84"
+    },
+    {
+     "role": "HD Audio controller",
+     "id": "8086:9DC8",
+     "path": "PciRoot(0x0)/Pci(0x1F,0x3)"
+    },
+    {
+     "role": "SMBus",
+     "id": "8086:9DA3"
+    },
+    {
+     "role": "Wi-Fi",
+     "id": "8086:2725",
+     "subsystem": "8086:0024",
+     "name": "Intel Wi-Fi 6E AX210 160MHz"
+    }
+   ],
+   "audio": [
+    "Realtek High Definition Audio (codec id not recorded)",
+    "Intel Display Audio (HDMI, through the graphics device)"
+   ],
+   "wifi_note": "8086:2725 is the PCI id of the AX210 family, so the AX210 named in an earlier commit is confirmed by the device id; whether itlwm supports it on macOS 27 is not."
+  }
+ },
+ "platform_data": {
+  "x509fa_efi": {
+   "reference": {
+    "machine": "ASUS VivoBook X509FA",
+    "bios": "X509FA.306",
+    "origin": "the machine's working OpenCore EFI, first used with macOS Sequoia (the owner's statement; its config file is named Config.plist there, the build names it config.plist)"
+   },
+   "opencore": {
+    "version": "1.0.8",
+    "binaries": "the reference's own, byte for byte: they are not replaced by the pipeline's OpenCore archive",
+    "matches": {
+     "OpenCore-1.0.8-DEBUG.zip (sha256 3f5f42b85703cf2c08e8dcd9245a52fb4326c9f4ef335c75b49f516cbbe131c6)": [
+      "EFI/BOOT/BOOTx64.efi",
+      "EFI/OC/OpenCore.efi",
+      "EFI/OC/Drivers/OpenRuntime.efi",
+      "EFI/OC/Tools/OpenShell.efi"
+     ],
+     "OpenCore-1.0.8-RELEASE.zip (sha256 2011e8b7216ecb2645d97ea710df965947edd406846e92050b9bc4190be6d27b)": [
+      "EFI/OC/Drivers/OpenCanopy.efi",
+      "EFI/OC/Drivers/OpenVariableRuntimeDxe.efi"
+     ],
+     "OcBinaryData commit c2a98980 (the HfsPlus.efi row ocbinarydata_hfsplus pins)": [
+      "EFI/OC/Drivers/HfsPlus.efi"
+     ]
+    }
+   },
+   "validator_findings": {
+    "tool": "ocvalidate 1.0.8",
+    "findings": [
+     "OpenCanopy.efi is loaded at UEFI->Drivers, but Misc->Boot->PickerMode is not External",
+     "OpenVariableRuntimeDxe.efi at UEFI->Drivers[3] must have LoadEarly set to TRUE",
+     "OpenRuntime.efi at UEFI->Drivers[2] should have LoadEarly TRUE when OpenVariableRuntimeDxe.efi is in use",
+     "OpenRuntime.efi should be placed after OpenVariableRuntimeDxe.efi"
+    ],
+    "note": "the reference works as it is on Sequoia, so the build keeps its config unchanged; a change is the owner's decision"
+   },
+   "schema": 1,
+   "config": {
+    "sha256": "978fd0ad61ee6ff90a3acbd723c31d97102d44e03c95adab801531c40b680328",
+    "sections": {
+     "#WARNING - 1": "067c46eb1afe618b0b1f1f60bec280d8277de4c2b4e426e65c4a0be9c89ba329",
+     "#WARNING - 2": "85e8e5fad0490a8e1128d7f6c573729c3a72b8c91405e1ba7c314131a24616e9",
+     "#WARNING - 3": "5295448e4bbfe7fd75ee98778d50e3b0097d9ee7c43844dd165847f132c9c61c",
+     "#WARNING - 4": "1c24a9cdad75d7f29cfa050643f4664d70228431b5569947532fc3b722e63339",
+     "ACPI": "4615d3164e23667bb99ac4097fba9ed7005b06908743a267e9748ca397ea7ebc",
+     "Booter": "de81bbfcc7677fd88f404b8975c1d9ab4a4578dd51bc764f9f911761670d5e09",
+     "DeviceProperties": "7decab662b0ecd1f2ff2a53ea210a2c5804b3b744b73fa9d33573f85dfe248ac",
+     "Kernel": "801596fea03d6f165332439845f894c18c913f5041a8248a2749071e122a3bc2",
+     "Misc": "4508dbcceccef806a807aae61b5eb1d824c01cc6cbf167e96945f2ea3cd8a5ba",
+     "NVRAM": "98bc63ffaf81414dd8bf90701735feee27b50f2a038df689fc6f554743d6a579",
+     "PlatformInfo": "87162817a715144554a325b38ccefa2d1e9d97c42cd2e6a160d37b42b4b2fbcc",
+     "UEFI": "ccf5df2919c6fbb883847e228344b132410bf8f424e7363d7a2507c8e3434527"
+    }
+   },
+   "quirks": {
+    "Booter": {
+     "AllowRelocationBlock": false,
+     "AvoidRuntimeDefrag": true,
+     "ClearTaskSwitchBit": false,
+     "DevirtualiseMmio": false,
+     "DisableSingleUser": false,
+     "DisableVariableWrite": false,
+     "DiscardHibernateMap": false,
+     "EnableSafeModeSlide": true,
+     "EnableWriteUnprotector": false,
+     "FixupAppleEfiImages": true,
+     "ForceBooterSignature": false,
+     "ForceExitBootServices": false,
+     "ProtectMemoryRegions": false,
+     "ProtectSecureBoot": false,
+     "ProtectUefiServices": false,
+     "ProvideCustomSlide": true,
+     "ProvideMaxSlide": 0,
+     "RebuildAppleMemoryMap": true,
+     "ResizeAppleGpuBars": -1,
+     "SetupVirtualMap": true,
+     "SignalAppleOS": false,
+     "SyncRuntimePermissions": true
+    },
+    "Kernel": {
+     "AppleCpuPmCfgLock": false,
+     "AppleXcpmCfgLock": true,
+     "AppleXcpmExtraMsrs": false,
+     "AppleXcpmForceBoost": false,
+     "CustomPciSerialDevice": false,
+     "CustomSMBIOSGuid": false,
+     "DisableIoMapper": false,
+     "DisableIoMapperMapping": false,
+     "DisableLinkeditJettison": true,
+     "DisableRtcChecksum": false,
+     "ExtendBTFeatureFlags": false,
+     "ExternalDiskIcons": false,
+     "ForceAquantiaEthernet": false,
+     "ForceSecureBootScheme": false,
+     "IncreasePciBarSize": false,
+     "LapicKernelPanic": false,
+     "LegacyCommpage": false,
+     "PanicNoKextDump": true,
+     "PowerTimeoutKernelPanic": true,
+     "ProvideCurrentCpuInfo": false,
+     "SetApfsTrimTimeout": -1,
+     "ThirdPartyDrives": false,
+     "XhciPortLimit": false
+    },
+    "UEFI": {
+     "ActivateHpetSupport": false,
+     "DisableSecurityPolicy": false,
+     "EnableVectorAcceleration": true,
+     "EnableVmx": false,
+     "ExitBootServicesDelay": 0,
+     "ForceOcWriteFlash": false,
+     "ForgeUefiSupport": false,
+     "IgnoreInvalidFlexRatio": false,
+     "ReleaseUsbOwnership": true,
+     "ReloadOptionRoms": false,
+     "RequestBootVarRouting": true,
+     "ResizeGpuBars": -1,
+     "ResizeUsePciRbIo": false,
+     "ShimRetainProtocol": false,
+     "TscSyncTimeout": 0,
+     "UnblockFsConnect": false
+    }
+   },
+   "device_properties": {
+    "PciRoot(0x0)/Pci(0x1F,0x3)": "876046ede7995f6c74b9da1a8c087629da91cbbf137eedbbef7c433604dfa0d8",
+    "PciRoot(0x0)/Pci(0x2,0x0)": "aad3ffcc4f42575d87dd3af7206e55bc94b446a39d55564da68d767ec996c3a8"
+   },
+   "files": {
+    "EFI/BOOT/.contentFlavour": "5546c5dcc63bda3b1a8a4a732c69fd6fa645cb2b31b16f18e62453318104f3b7",
+    "EFI/BOOT/.contentVisibility": "75081b593d15cf6e631971bc6768723f593b88b172477e40ae7d363e4829816d",
+    "EFI/BOOT/BOOTx64.efi": "7b26e33bfd84fbc5025fcb16994f7eda3224d15edcfc004d71c8761e08a766fd",
+    "EFI/OC/.contentFlavour": "5546c5dcc63bda3b1a8a4a732c69fd6fa645cb2b31b16f18e62453318104f3b7",
+    "EFI/OC/.contentVisibility": "75081b593d15cf6e631971bc6768723f593b88b172477e40ae7d363e4829816d",
+    "EFI/OC/ACPI/SSDT-AWAC.aml": "13e6e56fc0ec9f97a3b69169d5b2a91684221610d248f0d4cc0bac27418d3eb3",
+    "EFI/OC/ACPI/SSDT-EC.aml": "3d1fa94e1d217a00511473b98f5c1e8f3290d66aacb188d2c337877750115686",
+    "EFI/OC/ACPI/SSDT-PLUG.aml": "4375f905654291ea752c8525805f7203cfadec0857f893adf7b3e984731e0e4d",
+    "EFI/OC/ACPI/SSDT-PNLF.aml": "a8aada737d48f7d069285be458d4da0797723add5b56a13c902faa73ae369ef6",
+    "EFI/OC/Drivers/HfsPlus.efi": "a55b5fff36578864ba6792c4c6369c71f6f35b61dd5a853ddf8583cd36c31d8f",
+    "EFI/OC/Drivers/OpenCanopy.efi": "a92af4a7f6bbafb30abe0605a02d8746cafd7aa3006cf5fbc0b0ee9e795da879",
+    "EFI/OC/Drivers/OpenRuntime.efi": "cf2df818f7510ca1be321f1ff6481fcbe246c92b16a905ffc5ff654158e05b66",
+    "EFI/OC/Drivers/OpenVariableRuntimeDxe.efi": "b0d1858044d96326b373e895fe44d1ca0b1ffb219683b81cb1c5b0161c5e6290",
+    "EFI/OC/OpenCore.efi": "11ba0b763d765fb82187214d1fa2ee5a9330f851461c12e34d532b7b91097875",
+    "EFI/OC/Tools/OpenShell.efi": "6ea28271b19d610e77fe9f7717479a4daff1d26ffdd33cfbc8995a3a9c3bca58"
+   },
+   "pending": {
+    "EFI/OC/ACPI/SSDT-XOSI.aml": "0 bytes in the archive the pins were made from (375 expected)",
+    "EFI/OC/Kexts/AppleALC.kext/Contents/MacOS/AppleALC": "truncated in the archive the pins were made from (3670016 of 3810852 bytes)",
+    "EFI/OC/Kexts/VoodooPS2Controller.kext/Contents/Info.plist": "0 bytes in the archive the pins were made from (4326 expected)"
+   }
+  },
+  "opencore_reasons": {
+   "acpi:SSDT-AWAC.aml": "UNTRACED: loaded by the user's working EFI for this laptop; an AWAC SSDT normally switches the firmware's AWAC clock off so the legacy RTC is used, which macOS needs on 300-series-and-later platforms. Its source and its match to the DSDT of BIOS X509FA.306 are not recorded; disassembling it against that DSDT settles it.",
+   "acpi:SSDT-EC.aml": "UNTRACED: loaded by the user's working EFI for this laptop; an EC SSDT normally adds the fake embedded controller (EC) device macOS looks for, while the real one is hidden from it (needed from macOS 10.15). Its source and its match to the DSDT of BIOS X509FA.306 are not recorded; disassembling it against that DSDT settles it.",
+   "acpi:SSDT-PLUG.aml": "UNTRACED: loaded by the user's working EFI for this laptop; a PLUG SSDT normally sets plugin-type=1 on the first CPU so macOS loads its X86PlatformPlugin (CPU power management). Its source and its match to the DSDT of BIOS X509FA.306 are not recorded; disassembling it against that DSDT settles it.",
+   "acpi:SSDT-PNLF.aml": "UNTRACED: loaded by the user's working EFI for this laptop; a PNLF SSDT normally defines the PNLF backlight device WhateverGreen needs for the internal display's brightness. Its source and its match to the DSDT of BIOS X509FA.306 are not recorded; disassembling it against that DSDT settles it.",
+   "acpi:SSDT-XOSI.aml": "UNTRACED: loaded by the user's working EFI for this laptop; an XOSI SSDT normally answers the firmware's _OSI queries as Windows so the touchpad and keyboard I2C/GPIO devices are enabled. Its source and its match to the DSDT of BIOS X509FA.306 are not recorded; disassembling it against that DSDT settles it. Its bytes are not pinned yet (pending).",
+   "booter-quirk:AvoidRuntimeDefrag": "UNTRACED: keeps UEFI runtime services where the firmware put them while macOS defragments memory; the reference's setting for this firmware; OpenCore's Configuration.pdf describes it. Whether BIOS X509FA.306 needs it is not tested here (turn it off alone and boot).",
+   "booter-quirk:EnableSafeModeSlide": "UNTRACED: lets the kernel slide be chosen in safe mode on a UEFI memory map; the reference's setting for this firmware; OpenCore's Configuration.pdf describes it. Whether BIOS X509FA.306 needs it is not tested here (turn it off alone and boot).",
+   "booter-quirk:FixupAppleEfiImages": "UNTRACED: repairs Apple EFI images whose sections break the firmware's W^X rules; the reference's setting for this firmware; OpenCore's Configuration.pdf describes it. Whether BIOS X509FA.306 needs it is not tested here (turn it off alone and boot).",
+   "booter-quirk:ProvideCustomSlide": "UNTRACED: picks a kernel slide that avoids memory the firmware reserved; the reference's setting for this firmware; OpenCore's Configuration.pdf describes it. Whether BIOS X509FA.306 needs it is not tested here (turn it off alone and boot).",
+   "booter-quirk:RebuildAppleMemoryMap": "UNTRACED: rebuilds the memory map into the form macOS expects (UEFI firmware with the Memory Attributes Table); the reference's setting for this firmware; OpenCore's Configuration.pdf describes it. Whether BIOS X509FA.306 needs it is not tested here (turn it off alone and boot).",
+   "booter-quirk:SetupVirtualMap": "UNTRACED: gives the runtime services their virtual address map; the reference's setting for this firmware; OpenCore's Configuration.pdf describes it. Whether BIOS X509FA.306 needs it is not tested here (turn it off alone and boot).",
+   "booter-quirk:SyncRuntimePermissions": "UNTRACED: syncs the Memory Attributes Table permissions into the memory map; the reference's setting for this firmware; OpenCore's Configuration.pdf describes it. Whether BIOS X509FA.306 needs it is not tested here (turn it off alone and boot).",
+   "device:PciRoot(0x0)/Pci(0x1F,0x3)": "UNTRACED: the Intel HD Audio controller (8086:9DC8) at 00:1F.3: AppleALC's layout and the link to the HDMI audio of the iGPU (hda-gfx) as the reference sets them. The Realtek codec's id is not recorded.",
+   "device:PciRoot(0x0)/Pci(0x2,0x0)": "UNTRACED: the Intel UHD Graphics 620 (8086:3EA0, subsystem 1043:1961) at 00:02.0, for WhateverGreen: AAPL,ig-platform-id 3E9B0000, a device-id of 3EA5 (an Iris Plus 655 id) in place of its own 3EA0, framebuffer memory sizes and a connector patch, as the reference sets them. Why that platform id and that spoof, and whether Tahoe's Intel graphics driver on macOS 27 takes them, are not recorded; a boot with the reference settings settles it.",
+   "kernel-quirk:AppleXcpmCfgLock": "UNTRACED: the CPU's CFG Lock (MSR 0xE2) stays locked in the reference, and this quirk keeps XCPM from writing it (a panic otherwise). Whether BIOS X509FA.306 can unlock it (making the quirk unnecessary) is not recorded.",
+   "kernel-quirk:DisableLinkeditJettison": "the kernel keeps __LINKEDIT so Lilu and its plug-ins can resolve symbols (the reference enables it for them)",
+   "kernel-quirk:PanicNoKextDump": "a panic report stops after the backtrace instead of listing every kext (readable panic logs); the reference enables it",
+   "kernel-quirk:PowerTimeoutKernelPanic": "UNTRACED: a driver that misses a power-state deadline is reported instead of panicking the kernel; the reference enables it (it is what macOS 10.15 and later need with some devices). Which device needs it here is not recorded.",
+   "kext:AppleALC.kext": "UNTRACED: Lilu plug-in: Realtek HD Audio codec support through a layout id; the reference's alcid=48 is a boot-arg that hao-opencore replaces, so the image carries no layout unless a pack sets one. The codec model is not recorded.",
+   "kext:AsusSMC.kext": "ASUS ATK/WMI support: the Fn keys, keyboard backlight and ambient-light reading of an ASUS laptop (the reference loads it)",
+   "kext:BlueToolFixup.kext": "Acidanthera's BrcmPatchRAM BlueToolFixup: lets macOS 12 and later use a Bluetooth controller whose firmware a kext loads, as IntelBluetoothFirmware does",
+   "kext:CpuTscSync.kext": "UNTRACED: keeps the cores' TSC in sync; the reference loads it. Whether the i7-8565U needs it is not recorded.",
+   "kext:IntelBTPatcher.kext": "UNTRACED: Lilu plug-in that completes IntelBluetoothFirmware's support (Bluetooth on macOS 12 and later); the reference loads it. Not verified on macOS 27.",
+   "kext:IntelBluetoothFirmware.kext": "UNTRACED: loads firmware for the Intel Bluetooth controller (the AX210's, 8086:2725); the reference loads it. Whether this release supports the AX210's Bluetooth on macOS 27 is not verified.",
+   "kext:Lilu.kext": "Acidanthera's plug-in host: WhateverGreen, AppleALC, IntelBTPatcher, BlueToolFixup and the VirtualSMC plug-ins load through it; it loads on Darwin 27 through -lilubetaall (arg_reasons)",
+   "kext:SMCBatteryManager.kext": "VirtualSMC plug-in: battery state from the ACPI battery objects (needs the EC SSDT)",
+   "kext:SMCProcessor.kext": "VirtualSMC plug-in: CPU temperature and power readings",
+   "kext:SMCSuperIO.kext": "UNTRACED: VirtualSMC plug-in: fan and sensor readings of a Super I/O chip; the reference loads it. Whether this laptop has a chip it supports is not recorded; a sensor app settles it.",
+   "kext:USBToolBox.kext": "the USB mapping driver the reference pairs with its UTBMap",
+   "kext:UTBMap.kext": "this laptop's USB port map (a codeless kext made for it with USBToolBox), so the ports macOS 15 limits itself to are the machine's own",
+   "kext:VirtualSMC.kext": "the SMC this non-Apple laptop's firmware does not have; macOS needs one, and it is the reference's (with SMCProcessor, SMCSuperIO, SMCBatteryManager and AsusSMC)",
+   "kext:VoodooI2C.kext": "UNTRACED: I2C bus driver for the laptop's I2C-HID devices (touchpad); the reference loads it with VoodooI2CHID. Which devices on this laptop are I2C and which PS/2 is not recorded.",
+   "kext:VoodooI2C.kext/Contents/PlugIns/VoodooGPIO.kext": "VoodooI2C's GPIO plug-in: interrupt lines of the I2C devices",
+   "kext:VoodooI2C.kext/Contents/PlugIns/VoodooI2CServices.kext": "VoodooI2C's services plug-in: the controllers' power and device matching",
+   "kext:VoodooI2C.kext/Contents/PlugIns/VoodooInput.kext": "VoodooI2C's input plug-in: multi-touch events to macOS (the reference disables VoodooPS2Controller's own copy, so there is one)",
+   "kext:VoodooI2CHID.kext": "the HID satellite of VoodooI2C: the touchpad as a HID device",
+   "kext:VoodooPS2Controller.kext": "the PS/2 controller driver: the laptop's internal keyboard",
+   "kext:VoodooPS2Controller.kext/Contents/PlugIns/VoodooPS2Keyboard.kext": "VoodooPS2's keyboard plug-in: the internal keyboard",
+   "kext:VoodooPS2Controller.kext/Contents/PlugIns/VoodooPS2Mouse.kext": "VoodooPS2's mouse plug-in: a PS/2 pointing device",
+   "kext:VoodooPS2Controller.kext/Contents/PlugIns/VoodooPS2Trackpad.kext": "VoodooPS2's trackpad plug-in: a PS/2 touchpad",
+   "kext:WhateverGreen.kext": "Lilu plug-in: graphics patches for the Intel UHD 620, driven by the DeviceProperties entry of 00:02.0 and the PNLF SSDT",
+   "kext:itlwm.kext": "UNTRACED: the Intel Wi-Fi driver for the AX210 (8086:2725, subsystem 8086:0024), shown to macOS as Ethernet and managed by HeliPort; the reference loads it. Whether it works on macOS 27 is not verified.",
+   "nvram-add:4D1EDE05-38C7-4A6A-9CC6-4BCCA8B38C14:DefaultBackgroundColor": "black boot background (the reference's)",
+   "nvram-add:4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:rtc-blacklist": "OpenCore's sample value: no RTC address is blocked from macOS",
+   "nvram-add:7C436110-AB2A-4BBB-A880-FE41995C9F82:#INFO (prev-lang:kbd)": "a comment key of OpenCore's sample config (not a value)",
+   "nvram-add:7C436110-AB2A-4BBB-A880-FE41995C9F82:ForceDisplayRotationInEFI": "OpenCore's sample value (0): no forced display rotation in the picker",
+   "nvram-add:7C436110-AB2A-4BBB-A880-FE41995C9F82:SystemAudioVolume": "OpenCore's sample value: the volume the boot chime plays at",
+   "nvram-add:7C436110-AB2A-4BBB-A880-FE41995C9F82:csr-active-config=00000000": "SIP fully on: the reference EFI's value; hao-opencore replaces csr-active-config for the image",
+   "nvram-add:7C436110-AB2A-4BBB-A880-FE41995C9F82:prev-lang:kbd": "OpenCore's sample value: the default language and keyboard layout until the user picks one",
+   "nvram-add:7C436110-AB2A-4BBB-A880-FE41995C9F82:run-efi-updater": "run-efi-updater=No: macOS never tries to run Apple's firmware updater, which has no firmware to update on this PC and must not touch it",
+   "nvram-delete:4D1EDE05-38C7-4A6A-9CC6-4BCCA8B38C14:DefaultBackgroundColor": "clears a stored value so the config's applies",
+   "nvram-delete:4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:rtc-blacklist": "clears a stored value so the config's applies",
+   "nvram-delete:7C436110-AB2A-4BBB-A880-FE41995C9F82:ForceDisplayRotationInEFI": "clears a stored value so the config's applies",
+   "nvram:WriteFlash=True": "OpenCore's NVRAM Add values persist in flash (Startup Disk and boot-args survive); the reference's setting",
+   "security:AllowSetDefault=True": "Ctrl+Enter in the OpenCore picker sets the startup disk (the reference's setting)",
+   "security:ApECID=0": "no personalized Apple Secure Boot identifier (Secure Boot is off)",
+   "security:AuthRestart=False": "no authenticated restart (FileVault is not used with this EFI)",
+   "security:BlacklistAppleUpdate=True": "Apple's firmware updater entries are hidden: there is no Apple firmware here to update",
+   "security:DmgLoading=Signed": "OpenCore loads only Apple-signed disk images (the Recovery and installer images)",
+   "security:EnablePassword=False": "no OpenCore picker password",
+   "security:ExposeSensitiveData=1": "OpenCore exposes its version to macOS in NVRAM (opencore-version); the reference's setting",
+   "security:HaltLevel=2147483648": "OpenCore's default: stop on an error-level message in the log",
+   "security:ScanPolicy=0": "every drive and file system type may be scanned for boot entries",
+   "security:SecureBootModel=Disabled": "Apple Secure Boot off: a PC's firmware cannot satisfy it, and the image's System is modified",
+   "security:Vault=Optional": "no OpenCore vault signature check (the reference's setting)",
+   "uefi-quirk:EnableVectorAcceleration": "SSE-accelerated hashing in OpenCore (faster boot); the reference enables it",
+   "uefi-quirk:ReleaseUsbOwnership": "UNTRACED: takes the USB controller from the firmware's driver before macOS starts; the reference enables it. Whether this firmware keeps ownership without it is not tested.",
+   "uefi-quirk:RequestBootVarRouting": "macOS's Startup Disk writes go to OpenCore's own boot variables, so macOS cannot make the firmware skip OpenCore; the reference enables it"
+  },
+  "kext_provenance": {
+   "AppleALC.kext": {
+    "files": {
+     "Contents/Info.plist": "55a7b8ff8868f7eba08acda3d7926a28f0a797780fdd73b0e155f157e122b185"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "1.9.8"
+   },
+   "AsusSMC.kext": {
+    "files": {
+     "Contents/Info.plist": "be7b1917f89866818d23edfb6c8afd8728c4b75aeaca20abaf297ebfb7e1ce74",
+     "Contents/MacOS/AsusSMC": "d6615dd9c28300f128f43f591e48cabf543640bc0d5a027207b8d24f89d15e89"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "1.4.1"
+   },
+   "BlueToolFixup.kext": {
+    "files": {
+     "Contents/Info.plist": "a0fcdb909add9c5201f1b188f0a8a70ded80a29f29b9b8a74960cc2aff8ed85a",
+     "Contents/MacOS/BlueToolFixup": "f3244382a43866138ff449b14f1e54fb069ad3e4b14cbc753858650efdbbce52"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "2.7.2"
+   },
+   "CpuTscSync.kext": {
+    "files": {
+     "Contents/Info.plist": "ff520713f68d57d693243ecd450cdefccacb219c3268a56b9d86ed689fea1e1c",
+     "Contents/MacOS/CpuTscSync": "e8d189862cf81fb1e5986479046a80e9b04ecd98ac99b3d2e065bab75ccb3b9a"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "1.1.2"
+   },
+   "IntelBTPatcher.kext": {
+    "files": {
+     "Contents/Info.plist": "c452e60a4655b8189719d7cd96b0e49499cb9144e568c4990041dfd23acbe4d5",
+     "Contents/MacOS/IntelBTPatcher": "a0f75047d3f33dcd6143bb3200a5a4ef99f163bb3435dd04757bd68547259322"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "2.4.0"
+   },
+   "IntelBluetoothFirmware.kext": {
+    "files": {
+     "Contents/Info.plist": "11ab8f27d377b4d5d1546fa3dbb4b01b6847576fd0156f98a758b85242d5c928",
+     "Contents/MacOS/IntelBluetoothFirmware": "e2b5ae657b93c5d746acaa40652f6af96a305a892111f1dd0c8ea6a717a6c109"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "2.4.0"
+   },
+   "Lilu.kext": {
+    "files": {
+     "Contents/Info.plist": "b7798755a2dda3006783341efa5837444ceda21c7a743651276e1accbb8d4dd3",
+     "Contents/MacOS/Lilu": "ff98508b40a1eb5fb477029db8886412520f8e39965279ea331c99e3d2e3b274"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "1.7.2"
+   },
+   "SMCBatteryManager.kext": {
+    "files": {
+     "Contents/Info.plist": "99f711358e27a5307f430472360ce99648f850bb0307ed84d7eaa6b014417f26",
+     "Contents/MacOS/SMCBatteryManager": "2f0b3525cd85e803b8247ff959f16e3f434d3b8126328e11086b9c0bfddf9216",
+     "Contents/Resources/SSDT-BATC.dsl": "e66bbd57e5c6ef0ddbc3a6e51f68fe875d84709b73d4772e1c193269f2a89e4b"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "1.3.8"
+   },
+   "SMCProcessor.kext": {
+    "files": {
+     "Contents/Info.plist": "82291d0ecdf69d81a535dba2c352dd74c1189d01b6bb0955e924ae27e69e0136",
+     "Contents/MacOS/SMCProcessor": "87b0c5497af7a4397180e351073ba047ff2683be95768f1f231589683e4edebe"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "1.3.8"
+   },
+   "SMCSuperIO.kext": {
+    "files": {
+     "Contents/Info.plist": "5e1226a295e16c7795bb5e18f4380b0850aad5ae7cd2f663cc468e3a7dda59e7",
+     "Contents/MacOS/SMCSuperIO": "b6f97313c7eb62aff2d70982880c47128296e69a6ab9af0c8ee7abe56fb664b5"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "1.3.8"
+   },
+   "USBToolBox.kext": {
+    "files": {
+     "Contents/Info.plist": "f6095d4d3b026aa05169a71b32313d343ab4ac114a2be667dd64479d6643cab3",
+     "Contents/MacOS/USBToolBox": "c5c8dc205a079ee3f90b7875fb5ff622e4f15d32f29cf519123dab2822c422b7"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)"
+   },
+   "UTBMap.kext": {
+    "files": {
+     "Contents/Info.plist": "21c5203533adea94aeb1c82ffb45fdadf740fd1ddce046cb95b298ed4fd340a1"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "1.1"
+   },
+   "VirtualSMC.kext": {
+    "files": {
+     "Contents/Info.plist": "6d3cf2e1ee61a428b3477cb332fbd285eba715ecfceb12a05cc7b3fda2b95f89",
+     "Contents/MacOS/VirtualSMC": "b55cd581b0127fe1a0ac050a69129ba5012b4547f6a9d1abfa3ad41849a2a246"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "1.3.8"
+   },
+   "VoodooI2C.kext": {
+    "files": {
+     "Contents/Info.plist": "5aebc0b113bed3e90a037398de1a80d2b48813c069c4d955200720057725235c",
+     "Contents/MacOS/VoodooI2C": "78213b539c31a158bd3fce3fea7bf0da8380c442a94f2b13ddd91d43717c9037",
+     "Contents/PlugIns/VoodooGPIO.kext/Contents/Info.plist": "e16709c9bc30545ed84857be7a1e7d88da4641349301d093ba62a421aa70812a",
+     "Contents/PlugIns/VoodooGPIO.kext/Contents/MacOS/VoodooGPIO": "4fabb5f4704f62956931abc84ea8248202d0a4a44546c7062a9e6665aa8423da",
+     "Contents/PlugIns/VoodooGPIO.kext/Contents/_CodeSignature/CodeResources": "6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b",
+     "Contents/PlugIns/VoodooI2CServices.kext/Contents/Info.plist": "d2673dc757b113df1df0ef1c8a218d80b9c5aef6abe5f515a64787a8cd10cc66",
+     "Contents/PlugIns/VoodooI2CServices.kext/Contents/MacOS/VoodooI2CServices": "20c1544ab48ea9fdfb3498436e23d76f11d309d5adcdc8a4da35f8e4be7945f5",
+     "Contents/PlugIns/VoodooI2CServices.kext/Contents/_CodeSignature/CodeResources": "6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b",
+     "Contents/PlugIns/VoodooInput.kext/Contents/Info.plist": "8eb279b036ced4bc790132d5839322b97f62d0a91f334092e6a098d7fed43f37",
+     "Contents/PlugIns/VoodooInput.kext/Contents/MacOS/VoodooInput": "fbdd452f575139cd32c56a4b059b794be884262fb8e335d469dd4bfe4004853f",
+     "Contents/PlugIns/VoodooInput.kext/Contents/_CodeSignature/CodeResources": "6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "2.9.1"
+   },
+   "VoodooI2CHID.kext": {
+    "files": {
+     "Contents/Info.plist": "5c9e6eea43bcfb48740a860b6a622579b7b837afe93825d093b38c3be206c807",
+     "Contents/MacOS/VoodooI2CHID": "65975f7018ef10e2f058f46492f52fe49a5e5e2680dc7cf66af12b167f1d7f0a",
+     "Contents/_CodeSignature/CodeResources": "6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "1.0"
+   },
+   "VoodooPS2Controller.kext": {
+    "files": {
+     "Contents/MacOS/VoodooPS2Controller": "f78d6bf95fb403eccdebf3590015606d5ce4ea73bb78c3f1f20f03ce037b4e24",
+     "Contents/PlugIns/VoodooInput.kext/Contents/Info.plist": "fd8d708b536ee2fc0937d96d2ec2346d18b61bf18d873ca39234b4257826f9bd",
+     "Contents/PlugIns/VoodooInput.kext/Contents/MacOS/VoodooInput": "0fc8f18ed84ac3ba5141e19c89e498cc53c05adbb1e29950783071064e59e1f6",
+     "Contents/PlugIns/VoodooInput.kext/Contents/_CodeSignature/CodeResources": "6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b",
+     "Contents/PlugIns/VoodooPS2Keyboard.kext/Contents/Info.plist": "2fc964e03056dbd290df3891f8d105eab9bdd471160db2cdf2b21fdd634fbf87",
+     "Contents/PlugIns/VoodooPS2Keyboard.kext/Contents/MacOS/VoodooPS2Keyboard": "b55758219af1b12b1c0e5e116ff1ee65dc5d8484086e5231103c242a5858a1e5",
+     "Contents/PlugIns/VoodooPS2Mouse.kext/Contents/Info.plist": "7618e2f0e2fcfa0472fa4b34781920fb478ec55a82e6979d5fc0dcede00f43f7",
+     "Contents/PlugIns/VoodooPS2Mouse.kext/Contents/MacOS/VoodooPS2Mouse": "d729d7ba0def0e3c71ded9b4908a1752ac4784c93e631fc7f07fcf7b9fdf89e2",
+     "Contents/PlugIns/VoodooPS2Trackpad.kext/Contents/Info.plist": "1ec54c8c364bbd407c772039b33e38e538752b9de84f6320ee5c43050aedd9f0",
+     "Contents/PlugIns/VoodooPS2Trackpad.kext/Contents/MacOS/VoodooPS2Trackpad": "718585e226a091298ad1c5a674e53205be30249979838cea1ba18eb298175eb1"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)"
+   },
+   "WhateverGreen.kext": {
+    "files": {
+     "Contents/Info.plist": "6e973a3dc47f4b707828cb8f790f3a4cc4e32d9b01accfcb6c2433f8e6cffb45",
+     "Contents/MacOS/WhateverGreen": "17944705056d6d929661da2b60dd859e753228aad3ea96a3e8d0d803bc30bd45"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "1.7.1"
+   },
+   "itlwm.kext": {
+    "files": {
+     "Contents/Info.plist": "f874b4091abdb54bb45e37d4822808e72dbc2438f7132effb210c2e85862339c",
+     "Contents/MacOS/itlwm": "63952b0b7373e6a7e75a9a4f8ab0789a52a48ceb99bb0c8d0f387004d487690b"
+    },
+    "kind": "user-efi",
+    "note": "pinned as found in the reference EFI; not compared with the upstream release",
+    "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "version": "2.3.0"
+   }
+  }
+ }
+}

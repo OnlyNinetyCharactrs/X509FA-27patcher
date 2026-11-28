@@ -1,0 +1,9 @@
+{
+ "schema": 1,
+ "name": "x509fa-no-oclp-patchsets",
+ "model": "MacBookPro15,2",
+ "comment": "The x509fa target (pipeline/targets/x509fa.json): a non-Apple PC whose EFI is the owner's own, so no OCLP root patch sets and no OCLP-detected GPU, Wi-Fi or audio pack. An explicit empty patchset_order, not a missing profile: patches.py refuses a target without its profile.",
+ "patchset_order": [],
+ "patches": {},
+ "entries": []
+}

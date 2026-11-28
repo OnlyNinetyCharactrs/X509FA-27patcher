@@ -118,7 +118,9 @@ A few rows feed only the fix builders and QEMU tests, not the image itself:
 `darwin27_boot_kc`, `sandbox_op_layout_26A428`, `tahoe_amfi_25G330`,
 `tahoe_sandbox_25G330` and `qemu_esp_hao`. Their READMEs in `tools/` describe
 them. `qemu_reference_efi` feeds QEMU tests and the generic image's ESP; it is
-made by `pipeline/unpack/qemu-reference` (see [Building](building.md)).
+made by `pipeline/unpack/qemu-reference` (see [Building](building.md)). `x509fa_reference_efi` is the VivoBook
+X509FA's own EFI folder (`EFI/` as on its EFI partition), supplied by its owner and sealed with `lock.py seal`; it
+is not made by the pipeline (`tools/x509fa-efi/README.md`).
 
 `pipeline/patches.py plan` lists every row a patch set needs (see
 [Building an image](building.md#1-prepare-the-inputs)). The assembly recipe

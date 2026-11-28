@@ -1,0 +1,14 @@
+{
+ "format": 1,
+ "description": "ASUS VivoBook X509FA model files: the owner's own OpenCore EFI (target x509fa) and, later, its Whiskey Lake hardware recipes. No recipe yet: the base EFI comes first. Non-Apple PC, never detected: select it by name.",
+ "detect": {
+  "any_intel": true
+ },
+ "opt_in": true,
+ "oclp_patchsets": [],
+ "phase": "installer",
+ "proven_on": [],
+ "layer": "platform",
+ "kind": "model",
+ "platform": "asus-x509fa"
+}
