@@ -165,6 +165,49 @@ class Pins(unittest.TestCase):
                     X['find_config'](root)
 
 
+class UpstreamProvenance(unittest.TestCase):
+    """A kext whose files are exactly hao-opencore's pinned ones says where those bytes come from."""
+    def known(self, files):
+        return {'Foo.kext': dict(kind='oclp-payload', release='https://example.test/release (identical)',
+                                 source='https://example.test/source', files=files, note='n')}
+
+    def test_a_matching_bundle_names_its_pinned_origin(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = make_reference(Path(folder))
+            _, bare = X['pin'](root)
+            self.assertNotIn('upstream', bare['Foo.kext'])                       # no pins known: only "as found"
+            _, provenance = X['pin'](root, known=self.known(bare['Foo.kext']['files']))
+            self.assertEqual(provenance['Foo.kext']['upstream'], dict(
+                pin='Foo.kext', kind='oclp-payload', release='https://example.test/release (identical)',
+                source='https://example.test/source'))
+            self.assertEqual(provenance['Foo.kext']['kind'], 'user-efi')           # still the reference's own copy
+            self.assertEqual(provenance['Foo.kext']['files'], bare['Foo.kext']['files'])
+
+    def test_a_different_or_unpinned_bundle_gets_none(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = make_reference(Path(folder))
+            _, bare = X['pin'](root)
+            files = dict(bare['Foo.kext']['files'])
+            for known in ({'Foo.kext': dict(kind='k', files=dict(files, **{'Contents/MacOS/Foo': '0' * 64}))},
+                          {'Foo.kext': dict(kind='k', files={k: v for k, v in files.items() if k != 'Contents/MacOS/Foo'})},
+                          {'Other.kext': dict(kind='k', files=files)}, {}, None):
+                self.assertNotIn('upstream', X['pin'](root, known=known)[1]['Foo.kext'])
+
+    def test_verification_does_not_depend_on_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = make_reference(Path(folder))
+            _, bare = X['pin'](root)
+            pins, provenance = X['pin'](root, known=self.known(bare['Foo.kext']['files']))
+            self.assertEqual(X['verify'](root, pins, provenance), [])
+            provenance['Foo.kext'].pop('upstream')
+            self.assertEqual(X['verify'](root, pins, provenance), [])
+
+    def test_the_repos_own_pins_load(self):
+        known = X['known_pins']()
+        self.assertIn('CryptexFixup.kext', known)
+        self.assertEqual(X['known_pins'](Path(tempfile.gettempdir())/'no-such-pins.json'), {})
+
+
 class Verify(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

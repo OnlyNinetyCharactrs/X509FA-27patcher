@@ -135,6 +135,18 @@ class Pins(unittest.TestCase):
         for word in ('"ssid"', '"password"'):
             self.assertEqual(text.count(word), 1, word)         # only in the rule's list of keys to redact
 
+    def test_upstream_claims_are_those_of_hao_opencores_pins(self):
+        """A kext claiming an upstream origin has exactly hao-opencore's pinned files; the claim is those pins' words."""
+        base = MODULE['known_pins']()
+        claimed = {n: e['upstream'] for n, e in DATA['kext_provenance'].items() if 'upstream' in e}
+        self.assertEqual(sorted(claimed), ['BlueToolFixup.kext', 'Lilu.kext', 'VirtualSMC.kext'])
+        for name, claim in claimed.items():
+            self.assertEqual(DATA['kext_provenance'][name]['files'], base[name]['files'], name)
+            self.assertEqual(claim['pin'], name)
+            self.assertEqual(claim['kind'], base[name]['kind'])
+            self.assertEqual(claim.get('release'), base[name].get('release'))
+            self.assertEqual(claim.get('source'), base[name].get('source'))
+
     def test_the_opencore_provenance_names_pinned_files(self):
         listed = [p for paths in self.PINS['opencore']['matches'].values() for p in paths]
         self.assertEqual(sorted(listed), sorted(p for p in self.PINS['files'] if p.endswith('.efi')))

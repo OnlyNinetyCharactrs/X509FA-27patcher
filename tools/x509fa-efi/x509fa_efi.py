@@ -198,9 +198,21 @@ def version_of(bundle):
         return None
 
 
-def pin(root, pending=None):
+def upstream_of(name, hashes, known):
+    """What hao-opencore's own pins say about kext NAME when its files (HASHES) are exactly the pinned ones: where the
+    pinned bytes come from. {} when NAME is not pinned there or differs (the reference's copy is then only "as found")."""
+    entry = (known or {}).get(name)
+    if not entry or entry.get('files') != hashes:
+        return {}
+    return {k: v for k, v in dict(pin=name, kind=entry.get('kind'), release=entry.get('release'),
+                                  source=entry.get('source')).items() if v}
+
+
+def pin(root, pending=None, known=None):
     """The pins of the reference under ROOT: (pins for platform_data["x509fa_efi"], kext provenance).
-    PENDING {relative path: why}: files present whose bytes are not trusted; they are left out of both."""
+    PENDING {relative path: why}: files present whose bytes are not trusted; they are left out of both.
+    KNOWN {kext: entry}: hao-opencore's pins (src/kext-provenance.json); a kext whose files equal its pin there gets an
+    "upstream" field saying where those bytes come from."""
     root, pending = Path(root), dict(pending or {})
     config = load_config(root)
     files, kexts, redacted = {}, {}, {}
@@ -228,6 +240,9 @@ def pin(root, pending=None):
                      source='the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)')
         if name in redacted:
             entry['redacted'] = dict(sorted(redacted[name].items()))
+        upstream = upstream_of(name, dict(sorted(hashes.items())), known)
+        if upstream:
+            entry['upstream'] = upstream
         version = version_of(root / KEXTS / name)
         if version:
             entry['version'] = version
@@ -355,6 +370,17 @@ def redacted_paths(provenance):
             for name, entry in provenance.items() for inside, r in entry.get('redacted', {}).items()}
 
 
+HAO_PINS = Path(__file__).resolve().parents[2]/'patches/hao-opencore/src/kext-provenance.json'
+
+
+def known_pins(path=HAO_PINS):
+    """hao-opencore's kext pins, or {} when this checkout has none."""
+    try:
+        return json.loads(Path(path).read_text())
+    except OSError:
+        return {}
+
+
 def parse_pending(items):
     out = {}
     for item in items or []:
@@ -402,7 +428,7 @@ def main(argv=None):
         args.out.write_bytes(plistlib.dumps(sanitized(plistlib.loads(args.reference.read_bytes()))))
         return 0
     if args.command == 'scan':
-        pins, provenance = pin(args.reference, parse_pending(args.pending))
+        pins, provenance = pin(args.reference, parse_pending(args.pending), known_pins())
         print(json.dumps(dict(x509fa_efi=pins, kext_provenance=provenance), indent=1, sort_keys=True))
         return 0
     if args.target is None:
@@ -413,7 +439,7 @@ def main(argv=None):
         problems = verify(args.reference, pins, provenance, args.allow_pending)
         print('\n'.join(problems) if problems else 'x509fa-efi: the reference is the pinned EFI')
         return 1 if problems else 0
-    new, new_provenance = pin(args.reference, parse_pending(args.pending))
+    new, new_provenance = pin(args.reference, parse_pending(args.pending), known_pins())
     old = flat(pins, provenance)
     now = flat(new, new_provenance)
     added = sorted(set(now) - set(old))
