@@ -39,6 +39,31 @@ In the target's `platform_data`:
 and a config with an empty machine identity. The identity is never pinned, never written to a record, and copied
 with the config.
 
+### Redacted pins
+
+`itlwm.kext/Contents/Info.plist` is the one file whose owner must be free to change part of it. It is not pinned whole.
+`verify` and `pin` read it as a plist, replace the `ssid` and `password` values of every dict that holds both by
+empty ones of the same type, and hash what is left (`kext_provenance.itlwm.kext.redacted`, rule `plist-redact`).
+
+- Covered: every other key, value and type, the number of `WiFi_N` entries, any new key beside the credentials,
+  and a dict that has only one of the two keys. Changing any of them fails verification.
+- Not covered: the credentials, and how the plist is written (spacing, comments, XML or binary): the pin is of what
+  the file says.
+- A new or removed `WiFi_N` entry changes the pin: run `pin --write --accept-changes`. The pin holds no credential
+  and no hash of the whole file, so that is safe to commit. A file that is not a readable plist fails; it never
+  falls back to a whole-file hash.
+- The build copies the file as it is, credentials included. Its record lists it under `redacted_files` with the
+  redacted SHA256 only, never with a hash of the whole file.
+- **Open item: hao-opencore's own provenance check.** `patches/hao-opencore/apply.sh` runs
+  `config_reasons.py check --kexts` on every assembly, and that check compares each kext file's whole SHA256. It has
+  no whole-file pin to compare for `itlwm.kext/Contents/Info.plist` (there must be none: it would be a hash of a
+  password), so an assembly is refused on that one file, whatever the credentials. The check belongs to the
+  `hao-opencore` recipe, which is `product` and validated against a digest of its sources; editing it forces that
+  recipe back to NEEDS VALIDATION for every target. So it is deliberately **not** changed here. The fix is a small,
+  opt-in "redacted" rule in that checker (the same rule as `redact_plist` / `redacted_sha256` here, so both compute the
+  same hash), made together with the next change that has to touch and re-validate hao-opencore. `verify`, `pin`
+  and the build do not depend on it.
+
 ### Pending pins
 
 A file whose bytes could not be taken intact when the pins were made is listed under `x509fa_efi.pending` and left
@@ -65,11 +90,8 @@ run reported 3 added, 0 changed, 0 dropped.
   They are recorded in `platform_data.x509fa_efi.validator_findings`. The EFI works as it is on Sequoia, so the
   build keeps the config byte for byte; changing it is the owner's decision.
 - The config file is called `Config.plist` there; the build writes `config.plist`.
-- **`itlwm.kext/Contents/Info.plist` holds Wi-Fi network entries** (an SSID and password per network). The pin is the
-  SHA256 of the file as the original archive has it, with its placeholder entries. Putting a real network in that
-  file changes the file, so `verify` and the build refuse it until `pin --write --accept-changes` is run, and the
-  pin then holds a hash of a file that contains the password. Keep real credentials out of a repository, and
-  decide how the pin should treat that file before the EFI is installed.
+- **`itlwm.kext/Contents/Info.plist` holds the Wi-Fi networks** (an `ssid` and `password` per `WiFi_N` entry), so it is
+  pinned redacted; see "Redacted pins".
 - The `Resources` folders are empty in the copy the pins were made from. `PickerMode` is `Builtin`, so OpenCanopy
   is not drawing a picker.
 

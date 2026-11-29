@@ -19,6 +19,11 @@ What is pinned, in the target's platform_data:
   Booter, Kernel and UEFI quirk, each DeviceProperties entry, and every file under EFI/ that is not inside a kext;
 - "kext_provenance": for each kext bundle, the SHA256 of each file in it (the format hao-opencore's config_reasons.py
   already checks); kind "user-efi".
+A file that holds secrets the owner must be free to change is pinned redacted (REDACTED_FILES: itlwm's Info.plist, which
+stores the Wi-Fi networks): the plist is read, the "ssid" and "password" values of each network entry are replaced by
+empty ones, and the SHA256 of what is left is pinned, under "redacted" in the bundle's kext_provenance entry. Every
+other key, value, type and entry stays covered, so a network's credentials may change and nothing else in the file may.
+No hash of the whole file is ever kept, and a file that cannot be read as a plist is a failure, not a fallback.
 A file whose SHA256 could not be taken is listed under "pending" instead. Pending is not trusted: verify refuses it
 unless it is allowed, and a build that allowed it is recorded as not reproducible.
 
@@ -44,6 +49,9 @@ CONFIG = 'EFI/OC/config.plist'
 KEXTS = 'EFI/OC/Kexts'
 QUIRK_SECTIONS = ('Booter', 'Kernel', 'UEFI')
 KIND = 'user-efi'
+NETWORK_KEYS = ('ssid', 'password')
+REDACT_RULE = 'plist-redact'
+REDACTED_FILES = {'itlwm.kext': {'Contents/Info.plist': NETWORK_KEYS}}      # kext bundle -> file in it -> keys to redact
 ENTRIES = (('ACPI', 'Add', 'EFI/OC/ACPI'), ('UEFI', 'Drivers', 'EFI/OC/Drivers'), ('Misc', 'Tools', 'EFI/OC/Tools'))
 
 
@@ -73,6 +81,32 @@ def canonical(value):
 
 def blank(value):
     return b'' if isinstance(value, (bytes, bytearray)) else ''
+
+
+def redact_plist(value, keys):
+    """A copy of VALUE in which every dict that holds all of KEYS has their values replaced by empty ones of the same
+    type (text by '', data by b''); every other key, value, type and entry is as it was. A dict with only some of KEYS
+    is not a network entry and is left whole. The input is not changed."""
+    if isinstance(value, dict):
+        out = {k: redact_plist(v, keys) for k, v in value.items()}
+        if all(k in out for k in keys):
+            for k in keys:
+                if isinstance(out[k], (str, bytes, bytearray)):
+                    out[k] = blank(out[k])
+        return out
+    if isinstance(value, list):
+        return [redact_plist(v, keys) for v in value]
+    return value
+
+
+def redacted_sha256(data, keys):
+    """SHA256 of the plist DATA after redact_plist: the same for any credentials, different for anything else.
+    Raises ValueError when DATA is not a plist (there is no whole-file fallback)."""
+    try:
+        value = plistlib.loads(data)
+    except Exception as error:
+        raise ValueError('not a readable plist (%s)' % type(error).__name__) from None
+    return digest(canonical(redact_plist(value, keys)))
 
 
 def sanitized(config):
@@ -169,12 +203,21 @@ def pin(root, pending=None):
     PENDING {relative path: why}: files present whose bytes are not trusted; they are left out of both."""
     root, pending = Path(root), dict(pending or {})
     config = load_config(root)
-    files, kexts = {}, {}
+    files, kexts, redacted = {}, {}, {}
     for relative, path, is_dir in entries(root):
         if is_dir or relative in pending or relative.lower() == CONFIG.lower():
             continue
         if is_kext_member(relative):
             bundle, inside = relative.split('/')[3], '/'.join(relative.split('/')[4:])
+            keys = REDACTED_FILES.get(bundle, {}).get(inside)
+            if keys:
+                try:
+                    sha = redacted_sha256(path.read_bytes(), keys)
+                except ValueError as error:
+                    raise ValueError('%s cannot be pinned: %s' % (relative, error)) from None
+                redacted.setdefault(bundle, {})[inside] = dict(rule=REDACT_RULE, keys=list(keys), sha256=sha)
+                kexts.setdefault(bundle, {})
+                continue
             kexts.setdefault(bundle, {})[inside] = digest(path.read_bytes())
         else:
             files[relative] = digest(path.read_bytes())
@@ -183,6 +226,8 @@ def pin(root, pending=None):
         entry = dict(files=dict(sorted(hashes.items())), kind=KIND,
                      note='pinned as found in the reference EFI; not compared with the upstream release',
                      source='the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)')
+        if name in redacted:
+            entry['redacted'] = dict(sorted(redacted[name].items()))
         version = version_of(root / KEXTS / name)
         if version:
             entry['version'] = version
@@ -272,6 +317,11 @@ def verify(root, pins, provenance, allow_pending=False):
             bad.append('kext %s: pinned with kind %r, not %r' % (name, want.get('kind'), KIND))
         else:
             bad += diff(have['files'], want['files'], 'kext %s file' % name)
+            now = {p: json.dumps(r, sort_keys=True) for p, r in have.get('redacted', {}).items()}
+            pinned = {p: json.dumps(r, sort_keys=True) for p, r in want.get('redacted', {}).items()}
+            bad += diff(now, pinned, 'kext %s redacted file' % name)
+            bad += ['kext %s file %s: pinned both whole and redacted' % (name, p)
+                    for p in sorted(set(want['files']) & set(pinned))]
     return bad
 
 
@@ -294,8 +344,15 @@ def build_tree(root, out, pins, provenance, allow_pending=False):
             shutil.copyfile(path, target)
             copied += 1
     pending = sorted(pins.get('pending', {}))
-    return dict(files=copied, config_sha256_sans_identity=pins['config']['sha256'], pending_allowed=pending,
+    hidden = redacted_paths(provenance)
+    return dict(files=copied, redacted_files=sorted(hidden), config_sha256_sans_identity=pins['config']['sha256'], pending_allowed=pending,
                 config_renamed=config.name != 'config.plist', reproducible=not pending)
+
+
+def redacted_paths(provenance):
+    """{path under the reference root: its redacted SHA256} of every file the provenance pins redacted."""
+    return {'%s/%s/%s' % (KEXTS, name, inside): r['sha256']
+            for name, entry in provenance.items() for inside, r in entry.get('redacted', {}).items()}
 
 
 def parse_pending(items):
@@ -323,6 +380,8 @@ def flat(pins, provenance):
     for name, entry in provenance.items():
         for key, value in entry['files'].items():
             out['kext:%s/%s' % (name, key)] = value
+        for key, r in entry.get('redacted', {}).items():
+            out['kext:%s/%s (redacted)' % (name, key)] = r['sha256']
     return out
 
 

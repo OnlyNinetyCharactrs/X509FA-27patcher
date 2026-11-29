@@ -54,6 +54,35 @@ def make_reference(root, cfg=None, config_name='Config.plist'):
     return root
 
 
+FAKE = [('fake-net-one', 'fake-pass-one'), ('fake-net-two', 'fake-pass-two')]        # made-up credentials only
+
+
+def wifi_data(networks=FAKE, mutate=None):
+    """An itlwm-shaped Info.plist as data: WiFi_N entries holding ssid and password, and other content around them."""
+    data = {'CFBundleIdentifier': 'com.example.itlwm', 'CFBundleShortVersionString': '2.3.0',
+            'IOKitPersonalities': {'itlwm': {'IOClass': 'itlwm', 'IOProbeScore': 2000,
+                                             'IOPCIPrimaryMatch': '0x00008086&0x0000ffff',
+                                             'WiFiConfig': {'WiFi_%d' % (i + 1): {'ssid': a, 'password': b}
+                                                            for i, (a, b) in enumerate(networks)}}},
+            'Notes': {'password': 'not-a-network-entry'}}              # a dict with only one of the two keys
+    if mutate:
+        mutate(data)
+    return data
+
+
+def make_wifi_reference(root, data=None, raw=None):
+    """make_reference plus an enabled itlwm.kext whose Info.plist is DATA (or the bytes RAW)."""
+    cfg = config()
+    cfg['Kernel']['Add'].append(dict(Enabled=True, BundlePath='itlwm.kext', ExecutablePath='Contents/MacOS/itlwm',
+                                     PlistPath='Contents/Info.plist'))
+    make_reference(root, cfg)
+    kext = root/'EFI/OC/Kexts/itlwm.kext/Contents'
+    (kext/'MacOS').mkdir(parents=True)
+    (kext/'MacOS/itlwm').write_bytes(b'itlwm binary')
+    (kext/'Info.plist').write_bytes(raw if raw is not None else plistlib.dumps(data or wifi_data()))
+    return root
+
+
 def pinned(root, pending=None):
     pins, provenance = X['pin'](root, pending)
     return pins, provenance
@@ -253,7 +282,8 @@ class Build(unittest.TestCase):
             self.assertEqual((out/'EFI/OC/config.plist').read_bytes(), (root/'EFI/OC/Config.plist').read_bytes())
             for name in pins['files']:
                 self.assertEqual((out/name).read_bytes(), (root/name).read_bytes())
-            self.assertEqual(summary, dict(files=len(made), config_sha256_sans_identity=pins['config']['sha256'],
+            self.assertEqual(summary, dict(files=len(made), redacted_files=[],
+                                           config_sha256_sans_identity=pins['config']['sha256'],
                                            pending_allowed=[], config_renamed=True, reproducible=True))
             # the copy is itself the pinned EFI
             self.assertEqual(X['verify'](out, pins, provenance), [])
@@ -282,6 +312,160 @@ class Build(unittest.TestCase):
                 X['build_tree'](root, Path(folder)/'strict', pins, provenance)
             summary = X['build_tree'](root, Path(folder)/'loose', pins, provenance, allow_pending=True)
             self.assertEqual((summary['pending_allowed'], summary['reproducible']), (['EFI/OC/Tools/T.efi'], False))
+
+
+class Redaction(unittest.TestCase):
+    """itlwm's Info.plist: the Wi-Fi credentials may change, nothing else in it may."""
+    INFO = 'EFI/OC/Kexts/itlwm.kext/Contents/Info.plist'
+    DIFFERS = 'kext itlwm.kext redacted file Contents/Info.plist: differs from its pin'
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = make_wifi_reference(Path(self.tmp.name))
+        self.pins, self.provenance = pinned(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, data=None, raw=None):
+        (self.root/self.INFO).write_bytes(raw if raw is not None else plistlib.dumps(data))
+
+    def problems(self):
+        return X['verify'](self.root, self.pins, self.provenance)
+
+    def test_redact_plist_scope(self):
+        keys = X['NETWORK_KEYS']
+        data = wifi_data()
+        out = X['redact_plist'](data, keys)
+        nets = out['IOKitPersonalities']['itlwm']['WiFiConfig']
+        self.assertEqual(nets, {'WiFi_1': {'ssid': '', 'password': ''}, 'WiFi_2': {'ssid': '', 'password': ''}})
+        self.assertEqual(out['Notes'], {'password': 'not-a-network-entry'})        # one key only: not a network entry
+        self.assertEqual(data['IOKitPersonalities']['itlwm']['WiFiConfig']['WiFi_1']['ssid'], 'fake-net-one')
+        self.assertEqual(X['redact_plist']({'ssid': b'x', 'password': b'y', 'k': 1}, keys),
+                         {'ssid': b'', 'password': b'', 'k': 1})                  # data stays data
+        self.assertEqual({k: v for k, v in out.items() if k != 'IOKitPersonalities'},
+                         {k: v for k, v in data.items() if k != 'IOKitPersonalities'})
+
+    def test_the_pin_holds_no_whole_file_hash_and_no_credential(self):
+        entry = self.provenance['itlwm.kext']
+        self.assertEqual(sorted(entry['files']), ['Contents/MacOS/itlwm'])
+        self.assertEqual(list(entry['redacted']), ['Contents/Info.plist'])
+        pinned_info = entry['redacted']['Contents/Info.plist']
+        self.assertEqual((pinned_info['rule'], pinned_info['keys']), ('plist-redact', ['ssid', 'password']))
+        text = json.dumps([self.pins, self.provenance])
+        raw = (self.root/self.INFO).read_bytes()
+        for secret in ('fake-net-one', 'fake-pass-one', 'fake-net-two', 'fake-pass-two', X['digest'](raw)):
+            self.assertNotIn(secret, text)
+        self.assertNotIn(self.INFO, self.pins['files'])
+
+    def test_changed_credentials_still_verify(self):
+        variants = [
+            FAKE[::-1],                                                          # swapped
+            [('another-net', 'another-pass')] * 2,                               # same everywhere
+            [('', ''), ('', '')],                                                # all cleared
+            [('n' * 32, 'p' * 63), ('\u00e9t\u00e9 \u7f51\u7edc', 'p\u00e4ss w\u00f6rd "q" <&>')],   # long, unicode, markup
+        ]
+        for networks in variants:
+            self.write(wifi_data(networks))
+            self.assertEqual(self.problems(), [], networks)
+        self.write(wifi_data(FAKE, lambda d: d['IOKitPersonalities']['itlwm']['WiFiConfig']['WiFi_1'].update(
+            password='changed only the password')))
+        self.assertEqual(self.problems(), [])
+
+    def test_changing_credentials_does_not_move_the_pin(self):
+        before = X['pin'](self.root)
+        self.write(wifi_data([('x', 'y'), ('z', 'w')]))
+        self.assertEqual(X['pin'](self.root), before)
+
+    def test_the_build_copies_changed_credentials_untouched(self):
+        self.write(wifi_data([('built-net', 'built-pass'), ('', '')]))
+        reference = (self.root/self.INFO).read_bytes()
+        out = Path(self.tmp.name)/'out'
+        summary = X['build_tree'](self.root, out, self.pins, self.provenance)
+        self.assertEqual((out/self.INFO).read_bytes(), reference)               # the machine's own file, as it is
+        self.assertEqual(summary['redacted_files'], [self.INFO])
+
+    def test_anything_else_changing_fails(self):
+        def itlwm(d):
+            return d['IOKitPersonalities']['itlwm']
+        mutations = {
+            'a number': lambda d: itlwm(d).update(IOProbeScore=2001),
+            'a class name': lambda d: itlwm(d).update(IOClass='other'),
+            'the bundle id': lambda d: d.update(CFBundleIdentifier='com.example.other'),
+            'the version': lambda d: d.update(CFBundleShortVersionString='9.9.9'),
+            'the match': lambda d: itlwm(d).update(IOPCIPrimaryMatch='0x00008086&0x00002725'),
+            'a new top-level key': lambda d: d.update(Extra=True),
+            'a new key beside the credentials': lambda d: itlwm(d)['WiFiConfig']['WiFi_1'].update(hidden=True),
+            'a new network entry': lambda d: itlwm(d)['WiFiConfig'].update(WiFi_3={'ssid': 'a', 'password': 'b'}),
+            'a removed network entry': lambda d: itlwm(d)['WiFiConfig'].pop('WiFi_2'),
+            'a renamed credential key': lambda d: itlwm(d)['WiFiConfig']['WiFi_1'].update(
+                SSID=itlwm(d)['WiFiConfig']['WiFi_1'].pop('ssid')),
+            'a credential of another type': lambda d: itlwm(d)['WiFiConfig']['WiFi_1'].update(ssid=5),
+            'a dict with one credential key only': lambda d: d['Notes'].update(password='changed'),
+            'a removed key': lambda d: d.pop('Notes'),
+        }
+        for name, mutate in mutations.items():
+            self.write(wifi_data(FAKE, mutate))
+            self.assertIn(self.DIFFERS, self.problems(), name)
+        # credentials and something else at once
+        self.write(wifi_data([('new', 'new'), ('new', 'new')], lambda d: itlwm(d).update(IOProbeScore=1)))
+        self.assertIn(self.DIFFERS, self.problems())
+
+    def test_the_executable_is_still_pinned_whole(self):
+        (self.root/'EFI/OC/Kexts/itlwm.kext/Contents/MacOS/itlwm').write_bytes(b'patched')
+        self.assertIn('kext itlwm.kext file Contents/MacOS/itlwm: differs from its pin', self.problems())
+
+    def test_an_unreadable_file_fails_and_does_not_fall_back_to_a_whole_file_hash(self):
+        for raw in (b'', b'not a plist at all', b'<plist><dict>'):
+            self.write(raw=raw)
+            bad = self.problems()
+            self.assertTrue(any('cannot be pinned: not a readable plist' in b for b in bad), (raw, bad))
+        with self.assertRaisesRegex(ValueError, 'not a readable plist'):
+            X['pin'](self.root)
+
+    def test_formatting_is_not_content(self):
+        """The pin covers what the plist says, not how it is written: the same data as a binary plist verifies."""
+        self.write(raw=plistlib.dumps(wifi_data(), fmt=plistlib.FMT_BINARY))
+        self.assertEqual(self.problems(), [])
+
+    def test_a_pin_that_is_both_whole_and_redacted_is_refused(self):
+        self.provenance['itlwm.kext']['files']['Contents/Info.plist'] = X['digest'](b'x')
+        self.assertIn('kext itlwm.kext file Contents/Info.plist: pinned both whole and redacted', self.problems())
+
+    def test_a_pin_made_with_other_keys_or_rule_does_not_match(self):
+        self.provenance['itlwm.kext']['redacted']['Contents/Info.plist']['keys'] = ['ssid']
+        self.assertIn(self.DIFFERS, self.problems())
+        self.provenance['itlwm.kext']['redacted']['Contents/Info.plist']['keys'] = ['ssid', 'password']
+        self.provenance['itlwm.kext']['redacted']['Contents/Info.plist']['rule'] = 'whole-file'
+        self.assertIn(self.DIFFERS, self.problems())
+
+    def test_a_missing_redacted_pin_is_found(self):
+        del self.provenance['itlwm.kext']['redacted']
+        self.assertIn('kext itlwm.kext redacted file Contents/Info.plist: in the reference, not pinned', self.problems())
+
+    def test_the_command_line_moves_a_whole_file_pin_to_a_redacted_one(self):
+        path = Path(self.tmp.name)/'target.json'
+        whole = {k: dict(v) for k, v in self.provenance.items()}
+        whole['itlwm.kext'] = dict(whole['itlwm.kext'], files=dict(
+            whole['itlwm.kext']['files'], **{'Contents/Info.plist': X['digest'](plistlib.dumps(wifi_data()))}))
+        del whole['itlwm.kext']['redacted']
+        path.write_text(json.dumps(dict(model='x', platform_data=dict(x509fa_efi=self.pins, kext_provenance=whole))))
+
+        def cli(*argv):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = X['main']([str(a) for a in argv])
+            return code, out.getvalue(), err.getvalue()
+        code, out, err = cli('pin', self.root, '--target', path, '--write')
+        self.assertEqual(code, 1)                                              # a whole-file pin goes away: asked for
+        self.assertIn('1 pins added, 0 changed, 1 dropped', out)
+        self.assertIn('--accept-changes', err)
+        self.assertEqual(cli('pin', self.root, '--target', path, '--write', '--accept-changes')[0], 0)
+        written = path.read_text()
+        self.assertNotIn(X['digest'](plistlib.dumps(wifi_data())), written)    # the whole-file hash is gone
+        for secret in ('fake-net-one', 'fake-pass-one'):
+            self.assertNotIn(secret, written)
+        self.assertEqual(cli('verify', self.root, '--target', path)[0], 0)
 
 
 class CommandLine(unittest.TestCase):

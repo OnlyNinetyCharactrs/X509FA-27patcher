@@ -119,6 +119,22 @@ class Pins(unittest.TestCase):
             for path, sha in entry['files'].items():
                 self.assertRegex(sha, r'^[0-9a-f]{64}$', '%s/%s' % (name, path))
 
+    def test_files_that_hold_secrets_are_pinned_redacted_and_never_whole(self):
+        for bundle, inside in MODULE['REDACTED_FILES'].items():
+            entry = DATA['kext_provenance'][bundle]
+            for path, keys in inside.items():
+                self.assertNotIn(path, entry['files'], 'a whole-file hash of %s/%s' % (bundle, path))
+                pinned = entry['redacted'][path]
+                self.assertEqual((pinned['rule'], pinned['keys']), ('plist-redact', list(keys)))
+                self.assertRegex(pinned['sha256'], r'^[0-9a-f]{64}$')
+        # only itlwm's network file is redacted, and nothing else in any entry is
+        self.assertEqual({n: sorted(e['redacted']) for n, e in DATA['kext_provenance'].items() if 'redacted' in e},
+                         {'itlwm.kext': ['Contents/Info.plist']})
+        self.assertEqual(sorted(DATA['kext_provenance']['itlwm.kext']['files']), ['Contents/MacOS/itlwm'])
+        text = json.dumps(TARGET)
+        for word in ('"ssid"', '"password"'):
+            self.assertEqual(text.count(word), 1, word)         # only in the rule's list of keys to redact
+
     def test_the_opencore_provenance_names_pinned_files(self):
         listed = [p for paths in self.PINS['opencore']['matches'].values() for p in paths]
         self.assertEqual(sorted(listed), sorted(p for p in self.PINS['files'] if p.endswith('.efi')))

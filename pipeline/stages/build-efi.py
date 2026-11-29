@@ -123,6 +123,10 @@ def build_x509fa(recipe, target, opencore, selected, reference, out, allow_pendi
         work = Path(temporary)/'esp'
         built = module['build_tree'](reference, work, pins, provenance, allow_pending)
         shutil.copytree(work, out)
+    # a file pinned redacted holds secrets (itlwm's Wi-Fi networks): the record names it with its redacted SHA256 and
+    # never with a hash of the whole file
+    hidden = module['redacted_paths'](provenance)
+    files = {path: sha for path, sha in files_of(out).items() if path not in hidden}
     kept = pins.get('opencore', {}).get('version')
     if kept and kept != selected[1]:
         logging.warning('x509fa: the OpenCore archive is %s, the reference EFI was built with %s: its own binaries '
@@ -135,7 +139,8 @@ def build_x509fa(recipe, target, opencore, selected, reference, out, allow_pendi
                 opencore_binaries='reference', opencore_replaced=[],
                 reference_opencore_version=kept, opencore_archive_is_reference_version=kept == selected[1],
                 reference_sha256=lock['content_sha256'](str(reference)),
-                target_sha256=hashlib.sha256(target.read_bytes()).hexdigest(), efi=built, files=files_of(out),
+                target_sha256=hashlib.sha256(target.read_bytes()).hexdigest(), efi=built, files=files,
+                redacted_files=hidden,
                 scope='base EFI: the machine\'s own, verified and copied; image-specific hao additions are applied '
                       'during image assembly')
 

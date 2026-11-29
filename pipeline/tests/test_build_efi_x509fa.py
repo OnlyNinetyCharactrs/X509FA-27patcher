@@ -15,6 +15,7 @@ LOCK = runpy.run_path(str(TOP/'pipeline/lock.py'))
 MODULE_TESTS = runpy.run_path(str(TOP/'tools/x509fa-efi/tests/test_x509fa_efi.py'))
 MODULE = runpy.run_path(str(TOP/'tools/x509fa-efi/x509fa_efi.py'))
 make_reference, SERIAL, MLB = MODULE_TESTS['make_reference'], MODULE_TESTS['SERIAL'], MODULE_TESTS['MLB']
+make_wifi_reference, wifi_data = MODULE_TESTS['make_wifi_reference'], MODULE_TESTS['wifi_data']
 
 
 def fixtures(root, version='1.0.5', reference_version='1.0.8', platform=None):
@@ -57,6 +58,30 @@ class X509faBase(unittest.TestCase):
             text = json.dumps(record)
             for secret in (SERIAL, MLB):
                 self.assertNotIn(secret, text)
+
+    def test_the_record_never_holds_a_hash_of_the_wifi_file(self):
+        """itlwm's Info.plist is pinned redacted; the record names it with the redacted SHA256 only."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            ref = make_wifi_reference(root/'reference', wifi_data([('record-net', 'record-pass'), ('', '')]))
+            pins, provenance = MODULE['pin'](ref)
+            archive = root/'OpenCore-1.0.5-RELEASE.zip'
+            with zipfile.ZipFile(archive, 'w') as z:
+                z.writestr('X64/EFI/OC/OpenCore.efi', b'x')
+            target = root/'x509fa.json'
+            target.write_text(json.dumps(dict(model='m', efi_build=dict(base='x509fa'),
+                                              platform_data=dict(x509fa_efi=pins, kext_provenance=provenance))))
+            record = BUILD['build'](None, None, target, 'r', archive, root/'esp', reference=ref)
+            info = 'EFI/OC/Kexts/itlwm.kext/Contents/Info.plist'
+            raw = (ref/info).read_bytes()
+            self.assertEqual((root/'esp'/info).read_bytes(), raw)                    # the copy itself is faithful
+            self.assertNotIn(info, record['files'])
+            self.assertEqual(record['redacted_files'], {info: provenance['itlwm.kext']['redacted']['Contents/Info.plist']['sha256']})
+            self.assertEqual(record['efi']['redacted_files'], [info])
+            text = json.dumps(record)
+            for secret in ('record-net', 'record-pass', MODULE['digest'](raw)):
+                self.assertNotIn(secret, text)
+            self.assertIn('EFI/OC/Kexts/itlwm.kext/Contents/MacOS/itlwm', record['files'])      # the rest is listed
 
     def test_the_archive_of_the_references_version(self):
         with tempfile.TemporaryDirectory() as folder:

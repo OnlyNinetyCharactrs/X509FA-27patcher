@@ -536,12 +536,21 @@
    },
    "itlwm.kext": {
     "files": {
-     "Contents/Info.plist": "f874b4091abdb54bb45e37d4822808e72dbc2438f7132effb210c2e85862339c",
      "Contents/MacOS/itlwm": "63952b0b7373e6a7e75a9a4f8ab0789a52a48ceb99bb0c8d0f387004d487690b"
     },
     "kind": "user-efi",
     "note": "pinned as found in the reference EFI; not compared with the upstream release",
     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+    "redacted": {
+     "Contents/Info.plist": {
+      "rule": "plist-redact",
+      "keys": [
+       "ssid",
+       "password"
+      ],
+      "sha256": "f404106434029c9ff0f30b351b854e3dcd9c6c89e4b2bdd4af247e7d3259c36b"
+     }
+    },
     "version": "2.3.0"
    }
   }
