@@ -127,16 +127,19 @@ every element has a reason and that the pins are the config's, without the EFI. 
 
 ## Not done yet
 
-These are the next, separate steps; none is attempted here.
+These are the next, separate steps (the pack `opencore-x509fa` takes the first three; see its README).
 
-- **boot-args.** hao-opencore replaces `boot-args` wholesale. The reference's `alcid=48` (AppleALC layout) is lost
-  from the image until a pack carries it, so audio will not work.
-- **CryptexFixup and `-crypt_force_avx`** (the OS cryptex does not graft without them; the CPU has AVX2),
-  currently added only by `opencore-generic`.
-- **SMBIOS.** The reference sets `MacBookPro15,2`, which Tahoe's supported list no longer has.
-- **Kernel repairs.** hao-opencore's repairs and IntelCommpage were made for Ivy Bridge; whether Whiskey Lake needs
-  them is unknown.
+- **SIP.** The image needs `csr-active-config` 0x803; hao-opencore does not set it (it expects OCLP's or the QEMU
+  reference's base config to carry it) and this EFI's is `00000000`.
+- **CryptexFixup and `-crypt_force_avx`.** hao-opencore expects OCLP's base config to already load CryptexFixup; this
+  EFI does not. On a CPU with AVX2 CryptexFixup does nothing without `-crypt_force_avx`.
+- **`ipc_control_port_options=0`.** hao-opencore's declared `boot-args` carry it from OCLP's base config; this
+  EFI's do not. `alcid=48` (AppleALC layout) is not lost: hao-opencore keeps boot arguments it does not know.
+- **SMBIOS.** The reference sets `MacBookPro15,2`; Tahoe's supported list no longer has it and macOS 27 supports no
+  Intel model at all. A change is the owner's decision (it needs a new identity).
+- **Kernel repairs.** hao-opencore's repairs and IntelCommpage were found necessary on Ivy Bridge; whether Whiskey Lake
+  needs them is not known and only a boot settles it.
 - **Input and Wi-Fi on macOS 27.** itlwm, the Voodoo kexts and the AX210's Bluetooth are unverified there.
-- **APFS driver.** The reference has none (`EnableJumpstart` is on, `GlobalConnect` off); the QEMU base adds one
-  for host-made containers. Whether this machine needs it is untested.
+- **APFS driver.** The reference has none and OpenCore's jumpstart loads the driver bundled in the container; whether
+  the image's host-made container needs one is untested.
 - **A boot.** Nothing here has been built into an image or booted.

@@ -3,6 +3,9 @@ import json
 from pathlib import Path
 import plistlib
 import runpy
+import subprocess
+import sys
+import tempfile
 import unittest
 
 TOP = Path(__file__).resolve().parents[2]
@@ -68,6 +71,49 @@ class Reasons(unittest.TestCase):
         """What hao-opencore's `config_reasons.py check CONFIG --kexts ...` needs: a provenance for every enabled bundle."""
         bundles = {k['BundlePath'].split('/Contents/')[0] for k in GOLDEN['Kernel']['Add'] if k['Enabled']}
         self.assertEqual(sorted(bundles), sorted(DATA['kext_provenance']))
+
+
+class HaoOpencoreFacts(unittest.TestCase):
+    """What the reasons and the README say about hao-opencore, proven by running the script apply.sh runs on the config."""
+    APPLE = '7C436110-AB2A-4BBB-A880-FE41995C9F82'
+
+    @staticmethod
+    def script():
+        text = (TOP/'patches/hao-opencore/apply.sh').read_text()
+        return text.split("<<'PYCONFIG'\n", 1)[1].split('\nPYCONFIG', 1)[0]
+
+    def run_script(self, config):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/'config.plist'
+            path.write_bytes(plistlib.dumps(config))
+            subprocess.run([sys.executable, '-I', '-', str(path)], input=self.script().encode(), check=True,
+                           capture_output=True)
+            return plistlib.loads(path.read_bytes())
+
+    def test_it_keeps_the_references_alcid_and_drops_only_its_own_list(self):
+        reference = plistlib.loads((TOP/'tools/x509fa-efi/tests/golden/config.sans-identity.plist').read_bytes())
+        before = reference['NVRAM']['Add'][self.APPLE]['boot-args'].split()
+        self.assertEqual(before, ['-v', 'keepsyms=1', 'debug=0x100', 'alcid=48', 'revpatch=sbvmm'])
+        after = self.run_script(reference)['NVRAM']['Add'][self.APPLE]['boot-args'].split()
+        self.assertIn('alcid=48', after)                                    # kept: it only drops the arguments it lists
+        self.assertEqual([a for a in before if a in after], ['keepsyms=1', 'alcid=48', 'revpatch=sbvmm'])
+        self.assertEqual([a for a in before if a not in after], ['-v', 'debug=0x100'])   # its end-user list
+        self.assertEqual(after[-4:], ['-lilubetaall', 'amfi_get_out_of_my_way=1', 'amfi_force_policy=8', 'auxKCAtBoot=false'])
+        self.assertNotIn('ipc_control_port_options=0', after)               # it relies on the base config for this one
+
+    def test_it_does_not_set_sip(self):
+        reference = plistlib.loads((TOP/'tools/x509fa-efi/tests/golden/config.sans-identity.plist').read_bytes())
+        self.assertEqual(reference['NVRAM']['Add'][self.APPLE]['csr-active-config'], b'\x00\x00\x00\x00')
+        self.assertEqual(self.run_script(reference)['NVRAM']['Add'][self.APPLE]['csr-active-config'], b'\x00\x00\x00\x00')
+
+    def test_the_target_reasons_say_so(self):
+        reasons = DATA['opencore_reasons']
+        csr = reasons['nvram-add:%s:csr-active-config=00000000' % self.APPLE]
+        self.assertIn('does not set csr-active-config', csr)
+        self.assertNotIn('replaces', csr)
+        alc = reasons['kext:AppleALC.kext']
+        self.assertIn('keeps boot arguments it does not know', alc)
+        self.assertNotIn('is a boot-arg that hao-opencore replaces', alc)
 
 
 class Pins(unittest.TestCase):
