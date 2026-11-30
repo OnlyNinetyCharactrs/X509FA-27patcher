@@ -1,0 +1,78 @@
+{
+ "schema": 1,
+ "comment": "Data of the recipe opencore-x509fa: what it adds to the VivoBook X509FA's EFI and where each value comes from. Every value has a reason and a source; the tests check them against the files they cite.",
+ "cryptexfixup": {
+  "bundle": "CryptexFixup.kext",
+  "oclp_source_member": "payloads/Kexts/Acidanthera/CryptexFixup-v1.0.5-RELEASE.zip",
+  "oclp_payload_zip_sha256": "12c97db5d67c07debc413b1798467e3976ee43064ca92f8a7a42b139a5c1c38b",
+  "files": {
+   "Contents/Info.plist": "e386c05d7b41fefe2c9f9c6da2042ad1c95561adc1439b7f1c8a6ea0f987dc37",
+   "Contents/MacOS/CryptexFixup": "7d746c6a07f3afdd53235d7a7d5bb3a1f2ed94e8dd99eeeabb0e54c04e8444f7"
+  },
+  "entry": {
+   "Arch": "x86_64",
+   "BundlePath": "CryptexFixup.kext",
+   "Comment": "CryptexFixup",
+   "Enabled": true,
+   "ExecutablePath": "Contents/MacOS/CryptexFixup",
+   "MaxKernel": "",
+   "MinKernel": "20.0.0",
+   "PlistPath": "Contents/Info.plist"
+  },
+  "loaded_after": "Lilu.kext",
+  "pinned_by": "patches/hao-opencore/src/kext-provenance.json, CryptexFixup.kext",
+  "upstream": {
+   "release": "https://github.com/acidanthera/CryptexFixup/releases/tag/1.0.5",
+   "release_zip_sha256": "25041d94a0fe9a0261caf0ba89b36dfcb21682bf3c697a34bcaddc839576ab30",
+   "source_commit": "cd1cb635ec63c2091720560dae2bc6efd1ac7686",
+   "source_file": "CryptexFixup/kern_start.cpp",
+   "source_file_sha256": "2dcd3fdfcbd4792cb02ba17a60bd618c22108fc5a74b1c25f75178d1de1cdcf3"
+  },
+  "why": "hao-opencore expects the base config to load CryptexFixup (OCLP's does); this EFI's config does not. Without CryptexFixup's APFS patch the modified OS cryptex does not graft (hao-opencore config-reasons, QEMU 2026-11-17)."
+ },
+ "sip": {
+  "csr_active_config": "03080000",
+  "why": "SIP 0x803: the image installs modified System files and third-party kexts. hao-opencore does not set csr-active-config (it relies on the base config); the reference EFI's value is 00000000 (SIP fully on)."
+ },
+ "boot_args": {
+  "ensure": [
+   {
+    "arg": "alcid=48",
+    "reason": "AppleALC layout 48, as the reference EFI sets it. hao-opencore keeps arguments it does not list, so this is a guard: the argument stays if a later hao-opencore stops keeping them. Refused if the config has another alcid value.",
+    "source": "the reference EFI's boot-args (pinned: platform_data.x509fa_efi.config); patches/hao-opencore/apply.sh, its boot-args step"
+   },
+   {
+    "arg": "ipc_control_port_options=0",
+    "reason": "OCLP adds it whenever SIP is lowered (efi_builder/security.py): from macOS 12.3 Electron apps stop launching with SIP lowered unless the IPC control-port policy is relaxed",
+    "source": "patches/hao-opencore/edits/config.json, boot-args arg_reasons (same text); hao-opencore's declared boot-args carry it from OCLP's base config, which this EFI is not"
+   },
+   {
+    "arg": "-crypt_force_avx",
+    "reason": "The i7-8565U has AVX2, and CryptexFixup 1.0.5 returns from pluginStart before installing any patch on an AVX2 CPU unless this argument is set, so its APFS root-hash patch (what lets the modified OS cryptex graft) would never be applied. The argument also activates its installer/updater cryptex redirect, which cannot be separated from it.",
+    "source": "CryptexFixup 1.0.5, CryptexFixup/kern_start.cpp lines 96-103 (cpuHasAvx2, -crypt_force_avx, the return) and 107-125 (the ramrod _cs_validate_page route and the APFS.kext patch, both after it); upstream README, boot arguments"
+   }
+  ],
+  "left_to_hao_opencore": {
+   "-v": "hao-opencore drops it by design (its end-user list); a verbose boot is a dev-image choice",
+   "debug=0x100": "hao-opencore drops it by design (its end-user list)",
+   "keepsyms=1": "in the reference already; hao-opencore's declared boot-args carry it",
+   "revpatch=sbvmm": "in the reference, kept as it is; it is a RestrictEvents argument and this ESP has no RestrictEvents, so it does nothing"
+  }
+ },
+ "declared_changes": [
+  "Kernel.Add: CryptexFixup.kext inserted right after Lilu.kext",
+  "NVRAM.Add.7C436110-AB2A-4BBB-A880-FE41995C9F82.boot-args",
+  "NVRAM.Add.7C436110-AB2A-4BBB-A880-FE41995C9F82.csr-active-config",
+  "NVRAM.Delete.7C436110-AB2A-4BBB-A880-FE41995C9F82 (boot-args and csr-active-config present)"
+ ],
+ "never_touched": {
+  "PlatformInfo": "the SMBIOS identity (model, serial, MLB, UUID, ROM): changing it is the owner's decision",
+  "UEFI": "drivers and APFS settings: OpenCore's jumpstart loads the driver bundled in the container, so no APFS driver is added",
+  "Kernel.Patch / Kernel.Block / Kernel.Quirks": "hao-opencore's repairs and the reference's quirks are left as they are until a boot says otherwise",
+  "Booter / ACPI / DeviceProperties / Misc": "the reference's"
+ },
+ "nvram_delete": {
+  "boot-args": "OpenCore sets an NVRAM variable only if it is not present or is in Delete (Configuration.pdf 1.0.8, NVRAM, Add): listed, so this config's boot-args apply at every boot, not a value an earlier boot stored (the reference lists it already)",
+  "csr-active-config": "the same rule: the reference's boots have stored 00000000, so without this key the image's 0x803 would not apply"
+ }
+}

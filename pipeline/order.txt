@@ -33,6 +33,7 @@ golden-gate-metal27                # dev only: 27.2.1's own Metal for every proc
 golden-gate-native-identities      # Apple originals of the native programs the image re-signed ad hoc + /usr/lib/hao/native-identities, for golden-gate-userspace's code identity carrier. Last oclp-hook: after every recipe that re-signs
 opencore-mbp92                     # MacBookPro9,2 early Tahoe display/Ethernet kexts in OpenCore's Kernel.Add (none on recorded builds); split out of hao-opencore, right before it (the model's config first; with no kext to add the config is the same)
 opencore-generic                   # generic model (VMs, non-Apple PCs): SMBIOS iMac20,1, VirtualSMC, the QEMU reference's firmware quirks; right before hao-opencore
+opencore-x509fa                    # x509fa model (the VivoBook X509FA, the owner's own EFI): CryptexFixup, the boot-args and SIP 0x803 the image needs, nothing else; right before hao-opencore
 hao-opencore                       # OpenCore: kernel repairs bound to this image's BootKC, IntelCommpage, HaoExec, boot-args
 golden-gate-live-text-service      # Live Text 3/3: drop RestrictEvents' revblock=media so mediaanalysisd (Photos' Live Text service) starts; after hao-opencore; needs the runtime
 golden-gate-user-seed              # seed.zsh daemon: copies PerUserSeed (is/, metal/, fonts/) into each new account before its apps start. Before the three seeds below, which fill PerUserSeed

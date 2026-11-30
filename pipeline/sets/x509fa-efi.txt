@@ -6,6 +6,7 @@ golden-gate-launchd-warm
 golden-gate-windowserver-filter
 golden-gate-corespotlight-compat
 golden-gate-native-identities
+opencore-x509fa
 hao-opencore
 golden-gate-user-seed
 golden-gate-user-template
