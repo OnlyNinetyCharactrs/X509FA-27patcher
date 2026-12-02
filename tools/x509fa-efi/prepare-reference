@@ -1,0 +1,277 @@
+#!/usr/bin/env python3.14
+"""prepare-reference: make the owner's EFI folder the sealed pipeline input `x509fa_reference_efi`.
+
+  prepare-reference EFI_FOLDER [--root REPO] [--target TARGET.json] [--dry-run] [--json]
+
+EFI_FOLDER is the folder holding EFI/ (BOOT and OC), as on the machine's EFI partition. It is only read.
+REPO is the checkout (default: the one this tool is in); TARGET is its pipeline/targets/x509fa.json.
+
+What it does, in this order, and stops at the first thing that is wrong, before anything is written:
+ 1. checks the target holds every pin it needs (config, quirks, DeviceProperties, files, kexts; nothing pending);
+ 2. verifies EFI_FOLDER against those pins (tools/x509fa-efi/x509fa_efi.py verify; there is no way to allow pending);
+ 3. looks at what is there already: the row, the store copy and the row's entry in pipeline/release-classes.json.
+    An existing, sealed, intact input is reported and left as it is. Anything else that exists is refused, never
+    overwritten or repaired;
+ 4. copies EFI/ into store/artifacts/x509fa-reference-efi (junk files skipped, no links, modes 0644/0755, so the
+    same EFI always seals to the same hash), and verifies the copy again;
+ 5. writes pipeline/inputs/common/x509fa_reference_efi and seals it with pipeline/lock.py (lock.seal);
+ 6. adds the row to pipeline/release-classes.json as dev-local: never published, because the EFI holds the
+    machine's identity and Wi-Fi networks.
+If any step fails, everything this run did is undone: no row, no store copy and no class entry is left behind.
+
+The row's sha256 leaves out the two files that hold secrets (`# hash: without` in the row): the config (machine
+identity) and itlwm's Info.plist (Wi-Fi networks). So the hash in git depends on neither. They are not unchecked:
+the target's pins cover the config (identity blanked) and itlwm's plist (secrets blanked), and the build verifies
+them when it copies the EFI. The report names no identity, no network and no credential.
+
+Exit status: 0 prepared, or already prepared (nothing changed); 1 refused or failed; 2 usage.
+"""
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+TOP = HERE.parents[1]
+ROW = 'x509fa_reference_efi'
+STORE_PATH = 'store/artifacts/x509fa-reference-efi'
+LOCK_FOLDER = 'pipeline/inputs/common'
+CLASSES = 'pipeline/release-classes.json'
+TARGET = 'pipeline/targets/x509fa.json'
+CLASS_ENTRY = {
+    'class': 'dev-local',
+    'reason': ("x509fa (base x509fa): the owner's own OpenCore EFI, copied from the VivoBook and verified against the "
+               "target's pins (tools/x509fa-efi/prepare-reference); it holds the machine's identity and Wi-Fi "
+               "networks, so it is private and never published; a dev candidate uses the store copy of the Mac that "
+               "makes it"),
+}
+NEEDED_PINS = ('config', 'quirks', 'device_properties', 'files', 'kexts')
+CONFIG_NAMES = ('Config.plist', 'config.plist')
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Refused(Exception):
+    """Something is wrong; nothing was changed (or what was changed is undone)."""
+
+
+def secret_files(x):
+    """The files under the reference that hold the identity or the Wi-Fi networks, relative to its folder."""
+    out = ['EFI/OC/' + name for name in CONFIG_NAMES]
+    for kext, inside in x.REDACTED_FILES.items():
+        out += ['%s/%s/%s' % (x.KEXTS, kext, path) for path in inside]
+    return sorted(out)
+
+
+def row_text(x):
+    return '\n'.join([
+        '- ' + STORE_PATH,
+        "# The owner's own OpenCore EFI (target x509fa, efi_build base x509fa): made by tools/x509fa-efi/prepare-reference",
+        '# from a folder verified against the target\'s pins. Never published: it holds the machine\'s identity and',
+        "# Wi-Fi networks. The hash leaves those two files out; the pins check them when the image's EFI is built.",
+        '# hash: without ' + ' '.join(secret_files(x)),
+        ''])
+
+
+def pins_of(target, x):
+    try:
+        data = json.loads(Path(target).read_text())
+        pins = data['platform_data']['x509fa_efi']
+    except (OSError, ValueError, KeyError, TypeError):
+        raise Refused('%s has no platform_data.x509fa_efi pins' % target) from None
+    if not isinstance(pins, dict) or pins.get('schema') != x.SCHEMA:
+        raise Refused('the target has no platform_data.x509fa_efi pins (schema %d)' % x.SCHEMA)
+    missing = [k for k in NEEDED_PINS if not pins.get(k)]
+    if missing:
+        raise Refused('the target lacks the pins: %s' % ', '.join(missing))
+    if pins.get('pending'):
+        raise Refused('the target has pending pins (%s): pin them before preparing' % ', '.join(sorted(pins['pending'])))
+    return pins
+
+
+def check(x, folder, pins, label):
+    """Raise Refused unless FOLDER is exactly the pinned EFI (strict: pending is never allowed)."""
+    try:
+        problems = x.verify(folder, pins, pins['kexts'], allow_pending=False)
+    except Exception as error:              # a type name only: a message could quote the config
+        raise Refused('%s could not be verified (%s)' % (label, type(error).__name__)) from None
+    if problems:
+        raise Refused('%s is not the pinned EFI:\n  %s' % (label, '\n  '.join(problems)))
+
+
+def spelling_problem(source):
+    names = sorted(p.name for p in (Path(source) / 'EFI/OC').iterdir() if p.name.lower() == 'config.plist')
+    if names and names[0] not in CONFIG_NAMES:
+        return 'EFI/OC/%s: the config must be called Config.plist or config.plist (the row\'s hash leaves it out by name)' % names[0]
+    return None
+
+
+def copy_efi(x, source, out):
+    """Copy SOURCE/EFI into OUT/EFI: files and folders only, junk skipped, normalised modes. Returns (files, folders)."""
+    files = folders = 0
+    for relative, path, is_dir in x.entries(source):
+        target = Path(out) / relative
+        if is_dir:
+            target.mkdir(parents=True, exist_ok=True)
+            os.chmod(target, 0o755)
+            folders += 1
+        elif path.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+            os.chmod(target, 0o644)
+            files += 1
+        else:
+            raise Refused('%s is not a file or a folder' % relative)
+    return files, folders
+
+
+def prepared_state(lock, x, root, pins, dest, row_file, lock_dir):
+    """The existing row and store copy, when they are a sealed, intact input: its sha256. Else Refused."""
+    try:
+        rows = lock.rows(str(lock_dir))
+    except SystemExit as error:
+        raise Refused('the row %s exists and cannot be read (%s)' % (row_file, error)) from None
+    sha, path = rows[ROW]
+    if sha == '-':
+        raise Refused('%s exists unsealed (an earlier run that did not finish?): remove it by hand if that is so' % row_file)
+    if os.path.realpath(path) != os.path.realpath(dest):
+        raise Refused('%s points elsewhere (%s), not at %s' % (row_file, path, STORE_PATH))
+    if not os.path.isdir(dest):
+        raise Refused('%s is sealed but %s is not there' % (row_file, STORE_PATH))
+    if lock.row_hash(str(lock_dir), ROW, str(dest)) != sha:
+        raise Refused('%s does not hold what %s sealed' % (STORE_PATH, row_file))
+    check(x, dest, pins, STORE_PATH)
+    return sha
+
+
+def prepare(source, root=TOP, target=None, dry_run=False):
+    """Prepare SOURCE as the row. Returns a report dict; raises Refused. Writes nothing on a dry run."""
+    x = load(HERE / 'x509fa_efi.py', 'x509fa_efi_for_prepare')
+    lock = load(TOP / 'pipeline/lock.py', 'lock_for_prepare')
+    root, source = Path(root).resolve(), Path(source)
+    lock.TOP = str(root)
+    target = Path(target) if target else root / TARGET
+    lock_dir, classes_file = root / LOCK_FOLDER, root / CLASSES
+    row_file, dest = lock_dir / ROW, root / STORE_PATH
+    if not lock_dir.is_dir() or not classes_file.is_file():
+        raise Refused('%s is not a checkout (no %s or %s)' % (root, LOCK_FOLDER, CLASSES))
+    if not (source / 'EFI').is_dir():
+        raise Refused('%s has no EFI/ folder' % source)
+
+    pins = pins_of(target, x)
+    check(x, source, pins, 'the source')
+    bad = spelling_problem(source)
+    if bad:
+        raise Refused(bad)
+
+    original_classes = classes_file.read_text()
+    classes = json.loads(original_classes)
+    have = classes.get('rows', {}).get(ROW)
+    if have is not None and have != CLASS_ENTRY:
+        raise Refused('%s has an entry for %s that is not the one this tool writes: left alone' % (CLASSES, ROW))
+    report = dict(row=ROW, row_file=LOCK_FOLDER + '/' + ROW, path=STORE_PATH, klass=CLASS_ENTRY['class'],
+                  pinned_files=len(pins['files']), pinned_kexts=len(pins['kexts']),
+                  left_out_of_hash=secret_files(x))
+
+    if os.path.lexists(row_file):
+        sha = prepared_state(lock, x, root, pins, dest, row_file, lock_dir)
+        differs = [p for p in secret_files(x) if (source / p).is_file() != (dest / p).is_file()
+                   or ((source / p).is_file() and (source / p).read_bytes() != (dest / p).read_bytes())]
+        report.update(result='already-prepared', sha256=sha, secret_files_differ=bool(differs))
+        if have is None and not dry_run:
+            classes.setdefault('rows', {})[ROW] = CLASS_ENTRY
+            classes_file.write_text(json.dumps(classes, indent=1) + '\n')
+            report['class_added'] = True
+        return report
+    if os.path.lexists(dest):
+        raise Refused('%s exists and no row %s seals it: not overwritten (move or remove it yourself)' % (STORE_PATH, row_file))
+    if dry_run:
+        report.update(result='would-prepare')
+        return report
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    partial = Path(tempfile.mkdtemp(prefix='.x509fa-reference-efi.', dir=dest.parent))
+    undo = []                    # what to put back, last first
+    try:
+        files, folders = copy_efi(x, source, partial)
+        check(x, partial, pins, 'the copy')
+        os.chmod(partial, 0o755)
+        os.rename(partial, dest)
+        undo.append(lambda: shutil.rmtree(dest, ignore_errors=True))
+        with open(row_file, 'x') as f:
+            f.write(row_text(x))
+        undo.append(lambda: row_file.unlink())
+        try:
+            lock.seal(str(lock_dir), ROW)
+        except SystemExit as error:
+            raise Refused('sealing failed: %s' % error) from None
+        sha, _ = lock.rows(str(lock_dir))[ROW]
+        if sha == '-' or lock.row_hash(str(lock_dir), ROW, str(dest)) != sha:
+            raise Refused('the row did not seal to what the store copy holds')
+        classes.setdefault('rows', {})[ROW] = CLASS_ENTRY
+        undo.append(lambda: classes_file.write_text(original_classes))
+        classes_file.write_text(json.dumps(classes, indent=1) + '\n')
+    except BaseException:
+        for step in reversed(undo):
+            try:
+                step()
+            except OSError:
+                pass
+        shutil.rmtree(partial, ignore_errors=True)
+        raise
+    report.update(result='prepared', sha256=sha, copied_files=files, copied_folders=folders)
+    return report
+
+
+def text(report):
+    lines = ['prepare-reference: %s: %s' % (report['row'], report['result'].replace('-', ' '))]
+    lines.append('  verified    against the target\'s pins: %d files, %d kexts, nothing pending' % (
+        report['pinned_files'], report['pinned_kexts']))
+    if report['result'] == 'would-prepare':
+        lines.append('  dry run: nothing was written')
+        return '\n'.join(lines)
+    lines.append('  row         %s' % report['row_file'])
+    lines.append('  store copy  %s' % report['path'])
+    lines.append('  sha256      %s' % report['sha256'])
+    lines.append('  left out of the hash: %s' % ', '.join(report['left_out_of_hash']))
+    lines.append('  class       %s (%s)' % (report['klass'], CLASSES))
+    if report['result'] == 'prepared':
+        lines.append('  copied      %d files, %d folders (junk skipped)' % (report['copied_files'], report['copied_folders']))
+        lines.append('next: git add %s/%s %s   (the store copy is not tracked)' % (LOCK_FOLDER, ROW, CLASSES))
+    else:
+        lines.append('  nothing was changed%s' % (' except the missing class entry, added' if report.get('class_added') else ''))
+        if report['secret_files_differ']:
+            lines.append('  note        the source\'s config or itlwm plist is not the stored copy\'s (not compared further).')
+            lines.append('              To replace the input, remove the row, its store copy and its class entry by hand, then run again.')
+    return '\n'.join(lines)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('source', type=Path, help='the folder holding EFI/ (only read)')
+    parser.add_argument('--root', type=Path, default=TOP)
+    parser.add_argument('--target', type=Path)
+    parser.add_argument('--dry-run', action='store_true', help='check everything, write nothing')
+    parser.add_argument('--json', action='store_true', help='the report as JSON')
+    args = parser.parse_args(argv)
+    try:
+        report = prepare(args.source, args.root, args.target, args.dry_run)
+    except Refused as error:
+        print('prepare-reference: %s' % error, file=sys.stderr)
+        return 1
+    print(json.dumps(report, indent=1, sort_keys=True) if args.json else text(report))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

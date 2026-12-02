@@ -108,16 +108,43 @@ run reported 3 added, 0 changed, 0 dropped.
 
 ### The input row
 
-`golden-run` reads the EFI from the row `x509fa_reference_efi`. Make it from the machine's EFI folder:
+`golden-run` reads the EFI from the row `x509fa_reference_efi`. `prepare-reference` makes it from the folder holding
+`EFI/` (BOOT and OC), for example the mounted EFI partition or a copy of it:
 
-1. put the folder holding `EFI/` in the store, for example `store/artifacts/x509fa-reference-efi`;
-2. add `pipeline/inputs/common/x509fa_reference_efi` with one line: `- store/artifacts/x509fa-reference-efi`;
-3. `python3 pipeline/lock.py seal pipeline/inputs/common x509fa_reference_efi`;
-4. give the row an entry in `pipeline/release-classes.json` (it is not a release row).
+    python3 tools/x509fa-efi/prepare-reference /path/to/folder-holding-EFI
+
+`--dry-run` checks everything and writes nothing; `--json` prints the report as JSON; `--root` and `--target` name
+another checkout or target (the defaults are this checkout and `pipeline/targets/x509fa.json`).
+
+In this order, stopping at the first thing wrong and before anything is written:
+
+1. the target must hold every pin (config, quirks, DeviceProperties, files, kexts) and none pending;
+2. the folder is verified against those pins (`verify`; there is no way to allow pending pins);
+3. what exists already is looked at. A sealed, intact input is reported and left alone (a second run changes
+   nothing). A store copy with no row, an unsealed or malformed row, a row pointing elsewhere, a sealed row whose
+   copy was changed or is gone, or another class entry for the row: all refused, never overwritten or repaired;
+4. `EFI/` is copied to `store/artifacts/x509fa-reference-efi` (junk skipped, links refused, modes 0644/0755 so the
+   same EFI always seals to the same hash) and the copy is verified again;
+5. `pipeline/inputs/common/x509fa_reference_efi` is written and sealed with `pipeline/lock.py`;
+6. the row is added to `pipeline/release-classes.json` as `dev-local`: never published, because the EFI holds the
+   machine's identity and Wi-Fi networks, so a release cut refuses it and a dev candidate uses the Mac's store copy.
+
+A failure in any step undoes what the run did: no row, no store copy and no class entry is left. The folder you name
+is only read. Afterwards commit the row and the class entry; the store copy is not tracked.
+
+**What the row's hash covers.** The row's `# hash: without` line leaves out the config (the identity) and itlwm's
+`Info.plist` (the Wi-Fi networks), so the sha256 in git depends on neither: it is the same whatever the serial or the
+networks. Those two files are still checked, by the target's pins (config with the identity blanked, itlwm's plist
+redacted) when the build copies the EFI. The report names no identity, network or credential. The store copy does
+hold them, as the EFI does; it stays on the Mac.
+
+To replace a prepared input (a new serial, say) remove the row, its store copy and its class entry by hand and run the
+tool again. It will say when the folder's config or itlwm plist is not the stored copy's, and will not touch it.
 
 ## Tests
 
     python3 tools/x509fa-efi/tests/test_x509fa_efi.py      # the module, on a made-up EFI
+    python3 tools/x509fa-efi/tests/test_prepare_reference.py   # prepare-reference, in temporary checkouts
     python3 pipeline/tests/test_build_efi_x509fa.py        # the base in build-efi.py; the other bases unchanged
     python3 pipeline/tests/test_x509fa_target.py           # the committed target against the sanitized config
 
