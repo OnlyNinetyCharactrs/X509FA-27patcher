@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import plistlib
 import runpy
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -56,6 +57,29 @@ def test_data(blob=None, files=BUNDLE):
     return data
 
 
+FAKE_NETS = [('fake-net-a', 'fake-pass-a'), ('fake-net-b', 'fake-pass-b')]
+WIFI_KEYS = ['ssid', 'password']
+WIFI_INFO = 'EFI/OC/Kexts/itlwm.kext/Contents/Info.plist'
+
+
+def wifi_plist(nets=FAKE_NETS, mutate=None):
+    data = {'CFBundleIdentifier': 'com.example.itlwm', 'IOKitPersonalities': {'itlwm': {
+        'IOClass': 'itlwm', 'IOProbeScore': 2000,
+        'WiFiConfig': {'WiFi_%d' % (i + 1): {'ssid': a, 'password': b} for i, (a, b) in enumerate(nets)}}},
+        'Notes': {'password': 'not-a-network-entry'}}
+    if mutate:
+        mutate(data)
+    return plistlib.dumps(data)
+
+
+def wifi_pin(raw=None):
+    """The redacted pin of an itlwm-shaped plist, made with the x509fa-efi tool."""
+    raw = raw or wifi_plist()
+    return {'itlwm.kext': {'kind': 'user-efi', 'files': {}, 'redacted': {'Contents/Info.plist': dict(
+        rule='plist-redact', keys=WIFI_KEYS, sha256=MODULE['redacted_sha256'](raw, WIFI_KEYS),
+        blanked_sha256=hashlib.sha256(MODULE['blanked_bytes'](raw, WIFI_KEYS)).hexdigest())}}}
+
+
 def oclp_tar(path, blob):
     with tarfile.open(path, 'w') as tar:
         info = tarfile.TarInfo(REAL['cryptexfixup']['oclp_source_member'])
@@ -74,7 +98,11 @@ class Fixture(unittest.TestCase):
         self.tar = oclp_tar(self.root/'oclp.tar', self.blob)
         self.data = test_data(self.blob)
         self.target = self.root/'target-data.json'
-        self.target.write_text(json.dumps(DATA))
+        target = copy.deepcopy(DATA)
+        target['x509fa_efi']['kexts'] = wifi_pin()                     # the real kext pins hold the owner's plist's hashes
+        self.target.write_text(json.dumps(target))
+        (self.esp/WIFI_INFO).parent.mkdir(parents=True)
+        (self.esp/WIFI_INFO).write_bytes(wifi_plist())
         self.write_config(with_identity(GOLDEN))
 
     def tearDown(self):
@@ -291,6 +319,104 @@ class Record(Fixture):
         self.assertNotIn('NVRAM', record['untouched'])
         self.assertNotIn('Kernel', record['untouched'])
         self.assertIn('nothing here has been booted', record['scope'])
+
+
+class Blanking(Fixture):
+    """itlwm's Wi-Fi networks are blanked in the image's ESP, and only they."""
+    def test_the_networks_are_blanked_to_exactly_the_pinned_bytes(self):
+        raw = (self.esp/WIFI_INFO).read_bytes()
+        record = self.run_recipe()
+        now = (self.esp/WIFI_INFO).read_bytes()
+        pinned = wifi_pin()['itlwm.kext']['redacted']['Contents/Info.plist']['blanked_sha256']
+        self.assertEqual(hashlib.sha256(now).hexdigest(), pinned)
+        value = plistlib.loads(now)
+        for net in value['IOKitPersonalities']['itlwm']['WiFiConfig'].values():
+            self.assertEqual((net['ssid'], net['password']), ('', ''))
+        self.assertEqual(value['Notes'], {'password': 'not-a-network-entry'})
+        for secret in (b'fake-net-a', b'fake-pass-a', b'fake-net-b', b'fake-pass-b'):
+            self.assertNotIn(secret, now)
+        before = plistlib.loads(raw)
+        self.assertEqual(X['canonical'](X['redact_plist'](before, WIFI_KEYS)), X['canonical'](value))   # nothing else moved
+        self.assertEqual(record['blanked_files'], {WIFI_INFO: pinned})
+
+    def test_another_owners_network_gives_the_same_blanked_bytes(self):
+        self.run_recipe()
+        first = (self.esp/WIFI_INFO).read_bytes()
+        shutil.rmtree(self.esp/'EFI/OC/Kexts/CryptexFixup.kext')                 # start over from a base ESP
+        self.write_config(with_identity(GOLDEN))
+        (self.esp/WIFI_INFO).write_bytes(wifi_plist([('my-home-network', 'my-secret-pw-1'), ('', 'x')]))
+        self.run_recipe()
+        self.assertEqual((self.esp/WIFI_INFO).read_bytes(), first)                # same file, whoever's network it was
+
+    def test_a_different_number_of_networks_is_not_only_credentials(self):
+        (self.esp/WIFI_INFO).write_bytes(wifi_plist([('a', 'b')] * 4))
+        with self.assertRaisesRegex(SystemExit, 'differs from its pin in more than its credentials'):
+            self.run_recipe()
+
+    def test_any_other_difference_is_refused_before_anything_is_written(self):
+        for mutate in (lambda d: d['IOKitPersonalities']['itlwm'].update(IOProbeScore=1),
+                       lambda d: d.update(Extra=True),
+                       lambda d: d['IOKitPersonalities']['itlwm']['WiFiConfig'].update(WiFi_9={'ssid': 'a', 'password': 'b'}),
+                       lambda d: d['Notes'].update(password='changed')):
+            (self.esp/WIFI_INFO).write_bytes(wifi_plist(mutate=mutate))
+            config_before = (self.esp/'EFI/OC/config.plist').read_bytes()
+            with self.assertRaisesRegex(SystemExit, 'differs from its pin in more than its credentials'):
+                self.run_recipe()
+            self.assertEqual((self.esp/'EFI/OC/config.plist').read_bytes(), config_before)
+            self.assertFalse((self.esp/'EFI/OC/Kexts/CryptexFixup.kext').exists())
+
+    def test_a_bad_missing_or_unpinned_file_is_refused(self):
+        (self.esp/WIFI_INFO).write_bytes(b'not a plist')
+        with self.assertRaisesRegex(SystemExit, 'is not a readable plist'):
+            self.run_recipe()
+        (self.esp/WIFI_INFO).unlink()
+        with self.assertRaisesRegex(SystemExit, 'is pinned redacted and is not in the ESP'):
+            self.run_recipe()
+
+    def test_a_pin_whose_blanked_bytes_do_not_match_is_refused(self):
+        target = json.loads(self.target.read_text())
+        target['x509fa_efi']['kexts']['itlwm.kext']['redacted']['Contents/Info.plist']['blanked_sha256'] = '0' * 64
+        self.target.write_text(json.dumps(target))
+        with self.assertRaisesRegex(SystemExit, 'blanked is not the pinned bytes'):
+            self.run_recipe()
+        self.assertIn(b'fake-pass-a', (self.esp/WIFI_INFO).read_bytes())          # nothing was written
+
+    def test_a_target_with_no_redacted_file_blanks_nothing(self):
+        target = json.loads(self.target.read_text())
+        target['x509fa_efi']['kexts'] = {}
+        self.target.write_text(json.dumps(target))
+        raw = (self.esp/WIFI_INFO).read_bytes()
+        record = self.run_recipe()
+        self.assertEqual((self.esp/WIFI_INFO).read_bytes(), raw)
+        self.assertEqual(record['blanked_files'], {})
+
+    def test_the_record_holds_no_whole_file_hash_and_no_network(self):
+        raw = (self.esp/WIFI_INFO).read_bytes()
+        self.run_recipe(self.root/'record.json')
+        text = (self.root/'record.json').read_text()
+        for secret in ('fake-net-a', 'fake-pass-a', hashlib.sha256(raw).hexdigest()):
+            self.assertNotIn(secret, text)
+
+    def test_hao_opencores_whole_file_check_passes_on_the_blanked_copy(self):
+        self.run_recipe()
+        (self.esp/'EFI/OC/Kexts/itlwm.kext/Contents/MacOS').mkdir(parents=True, exist_ok=True)
+        (self.esp/'EFI/OC/Kexts/itlwm.kext/Contents/MacOS/itlwm').write_bytes(b'itlwm binary')
+        kexts = json.loads(self.target.read_text())['x509fa_efi']['kexts']
+        kexts['itlwm.kext']['files'] = {'Contents/MacOS/itlwm': hashlib.sha256(b'itlwm binary').hexdigest()}
+        view = MODULE['assembly_provenance'](kexts)
+        config = {'Kernel': {'Add': [dict(Enabled=True, BundlePath='itlwm.kext')]}}
+        self.assertEqual(REASONS['provenance_problems'](config, self.esp/'EFI/OC/Kexts', view), [])
+
+
+class SameFunctionsAsTheTool(unittest.TestCase):
+    def test_redaction_and_blanking_agree_with_tools_x509fa_efi(self):
+        samples = [wifi_plist(), wifi_plist([('\u00e9t\u00e9 \u7f51', 'p\u00e4ss "<&>')]),
+                   plistlib.dumps({'ssid': b'raw', 'password': b'data', 'k': [1, 2.5, True, 'x', b'\x00']}),
+                   plistlib.dumps({'a': {'ssid': 's'}, 'b': [{'ssid': 'x', 'password': 'y', 'e': 1}]}), plistlib.dumps({})]
+        for raw in samples:
+            value = plistlib.loads(raw)
+            self.assertEqual(X['canonical'](X['redact_plist'](value, WIFI_KEYS)), MODULE['canonical'](MODULE['redact_plist'](value, WIFI_KEYS)))
+            self.assertEqual(plistlib.dumps(X['redact_plist'](value, WIFI_KEYS)), MODULE['blanked_bytes'](raw, WIFI_KEYS))
 
 
 class NoOutputDir(Fixture):

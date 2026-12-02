@@ -63,7 +63,8 @@
   "Kernel.Add: CryptexFixup.kext inserted right after Lilu.kext",
   "NVRAM.Add.7C436110-AB2A-4BBB-A880-FE41995C9F82.boot-args",
   "NVRAM.Add.7C436110-AB2A-4BBB-A880-FE41995C9F82.csr-active-config",
-  "NVRAM.Delete.7C436110-AB2A-4BBB-A880-FE41995C9F82 (boot-args and csr-active-config present)"
+  "NVRAM.Delete.7C436110-AB2A-4BBB-A880-FE41995C9F82 (boot-args and csr-active-config present)",
+  "EFI/OC/Kexts/<bundle>/<file> of each kext file the target pins redacted (itlwm.kext/Contents/Info.plist): its ssid and password values blanked"
  ],
  "never_touched": {
   "PlatformInfo": "the SMBIOS identity (model, serial, MLB, UUID, ROM): changing it is the owner's decision",
@@ -74,5 +75,9 @@
  "nvram_delete": {
   "boot-args": "OpenCore sets an NVRAM variable only if it is not present or is in Delete (Configuration.pdf 1.0.8, NVRAM, Add): listed, so this config's boot-args apply at every boot, not a value an earlier boot stored (the reference lists it already)",
   "csr-active-config": "the same rule: the reference's boots have stored 00000000, so without this key the image's 0x803 would not apply"
+ },
+ "wifi_blanking": {
+  "why": "hao-opencore's config check compares each kext's files whole, so the image's ESP needs the pinned bytes of a file whose owner-specific part (itlwm's Wi-Fi networks) cannot be pinned. The networks are blanked in the image's ESP; the image then does not carry the owner's network password either. Networks are added after the first boot (HeliPort).",
+  "source": "platform_data.x509fa_efi.kexts (the redacted pin and its blanked_sha256); tools/x509fa-efi/README.md, Redacted pins"
  }
 }

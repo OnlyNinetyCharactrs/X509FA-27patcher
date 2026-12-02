@@ -17,11 +17,13 @@ REFERENCE is a folder holding EFI/ (BOOT and OC) as it is on the machine's EFI p
 What is pinned, in the target's platform_data:
 - "x509fa_efi": the SHA256 of the config with the machine identity blanked (whole and per top-level section), every
   Booter, Kernel and UEFI quirk, each DeviceProperties entry, and every file under EFI/ that is not inside a kext;
-- "kext_provenance": for each kext bundle, the SHA256 of each file in it (the format hao-opencore's config_reasons.py
-  already checks); kind "user-efi".
+- "x509fa_efi.kexts": for each kext bundle of the reference, the SHA256 of each file in it; kind "user-efi";
+- "kext_provenance": the same, as hao-opencore's config_reasons.py checks it when the image is assembled (see
+  assembly_provenance): a redacted file there is the one with its secrets blanked, which opencore-x509fa writes.
 A file that holds secrets the owner must be free to change is pinned redacted (REDACTED_FILES: itlwm's Info.plist, which
 stores the Wi-Fi networks): the plist is read, the "ssid" and "password" values of each network entry are replaced by
-empty ones, and the SHA256 of what is left is pinned, under "redacted" in the bundle's kext_provenance entry. Every
+empty ones, and the SHA256 of what is left is pinned, under "redacted" in the bundle's entry (with "blanked_sha256", the
+SHA256 of that blanked plist written out, which is what the image's ESP holds). Every
 other key, value, type and entry stays covered, so a network's credentials may change and nothing else in the file may.
 No hash of the whole file is ever kept, and a file that cannot be read as a plist is a failure, not a fallback.
 A file whose SHA256 could not be taken is listed under "pending" instead. Pending is not trusted: verify refuses it
@@ -107,6 +109,29 @@ def redacted_sha256(data, keys):
     except Exception as error:
         raise ValueError('not a readable plist (%s)' % type(error).__name__) from None
     return digest(canonical(redact_plist(value, keys)))
+
+
+def blanked_bytes(data, keys):
+    """The plist DATA written out with its secrets blanked (redact_plist), in plistlib's XML form: what opencore-x509fa
+    puts in the image's ESP. Its bytes do not depend on the credentials, so their SHA256 may be pinned."""
+    try:
+        value = plistlib.loads(data)
+    except Exception as error:
+        raise ValueError('not a readable plist (%s)' % type(error).__name__) from None
+    return plistlib.dumps(redact_plist(value, keys))
+
+
+def assembly_provenance(kexts):
+    """The kext provenance hao-opencore's check sees when the image is assembled, from the reference's KEXTS pins: a
+    redacted file is pinned whole as its blanked bytes (opencore-x509fa writes them); nothing else differs."""
+    out = {}
+    for name, entry in kexts.items():
+        entry = copy.deepcopy(entry)
+        for inside, r in entry.pop('redacted', {}).items():
+            entry['files'][inside] = r['blanked_sha256']
+        entry['files'] = dict(sorted(entry['files'].items()))
+        out[name] = entry
+    return out
 
 
 def sanitized(config):
@@ -224,10 +249,12 @@ def pin(root, pending=None, known=None):
             keys = REDACTED_FILES.get(bundle, {}).get(inside)
             if keys:
                 try:
-                    sha = redacted_sha256(path.read_bytes(), keys)
+                    content = path.read_bytes()
+                    sha, blanked = redacted_sha256(content, keys), digest(blanked_bytes(content, keys))
                 except ValueError as error:
                     raise ValueError('%s cannot be pinned: %s' % (relative, error)) from None
-                redacted.setdefault(bundle, {})[inside] = dict(rule=REDACT_RULE, keys=list(keys), sha256=sha)
+                redacted.setdefault(bundle, {})[inside] = dict(rule=REDACT_RULE, keys=list(keys), sha256=sha,
+                                                               blanked_sha256=blanked)
                 kexts.setdefault(bundle, {})
                 continue
             kexts.setdefault(bundle, {})[inside] = digest(path.read_bytes())
@@ -249,7 +276,7 @@ def pin(root, pending=None, known=None):
         provenance[name] = entry
     pins = dict(schema=SCHEMA, config=config_pins(config), quirks=quirk_pins(config),
                 device_properties=device_pins(config), files=dict(sorted(files.items())),
-                pending=dict(sorted(pending.items())))
+                pending=dict(sorted(pending.items())), kexts=provenance)
     return pins, provenance
 
 
@@ -289,9 +316,12 @@ def enabled_problems(root, config):
     return bad
 
 
-def verify(root, pins, provenance, allow_pending=False):
-    """Every problem between the reference under ROOT and the pins, as strings (empty: it is the pinned EFI)."""
+def verify(root, pins, provenance=None, allow_pending=False):
+    """Every problem between the reference under ROOT and the pins, as strings (empty: it is the pinned EFI).
+    PROVENANCE is the reference's kext pins (the pins' "kexts" when not given)."""
     root, bad = Path(root), []
+    if provenance is None:
+        provenance = (pins or {}).get('kexts') or {}
     missing = [r for r in REQUIRED if not (root / r).is_file()]
     bad += ['reference has no %s' % r for r in missing]
     try:
@@ -408,6 +438,8 @@ def flat(pins, provenance):
             out['kext:%s/%s' % (name, key)] = value
         for key, r in entry.get('redacted', {}).items():
             out['kext:%s/%s (redacted)' % (name, key)] = r['sha256']
+            if 'blanked_sha256' in r:
+                out['kext:%s/%s (blanked)' % (name, key)] = r['blanked_sha256']
     return out
 
 
@@ -434,7 +466,8 @@ def main(argv=None):
     if args.target is None:
         parser.error('%s needs --target' % args.command)
     data, platform = target_data(args.target)
-    pins, provenance = platform.get('x509fa_efi', {}), platform.get('kext_provenance', {})
+    pins = platform.get('x509fa_efi', {})
+    provenance = pins.get('kexts') or platform.get('kext_provenance', {})      # the older layout kept them in the latter
     if args.command == 'verify':
         problems = verify(args.reference, pins, provenance, args.allow_pending)
         print('\n'.join(problems) if problems else 'x509fa-efi: the reference is the pinned EFI')
@@ -456,7 +489,7 @@ def main(argv=None):
         return 1
     keep = {k: v for k, v in pins.items() if k not in new}
     platform['x509fa_efi'] = dict(keep, **new)
-    platform['kext_provenance'] = new_provenance
+    platform['kext_provenance'] = assembly_provenance(new_provenance)
     args.target.write_text(json.dumps(data, indent=1) + '\n')
     return 0
 

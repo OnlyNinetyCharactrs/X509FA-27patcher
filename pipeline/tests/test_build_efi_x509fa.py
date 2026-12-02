@@ -141,7 +141,7 @@ class X509faBase(unittest.TestCase):
             del recipe['efi_build']['settings']
             recipe['platform_data'] = {}
             target.write_text(json.dumps(recipe))
-            with self.assertRaisesRegex(ValueError, 'needs "x509fa_efi" and "kext_provenance"'):
+            with self.assertRaisesRegex(ValueError, 'needs "x509fa_efi" with its "kexts"'):
                 build()
             self.assertFalse((root/'esp').exists())
 

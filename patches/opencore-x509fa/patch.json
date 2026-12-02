@@ -1,5 +1,5 @@
 {
- "revision": 1,
+ "revision": 2,
  "pack": "x509fa",
  "stage": "post",
  "inputs": [
@@ -7,5 +7,23 @@
  ],
  "status": "experiment",
  "validated": false,
- "requires": {"os": ["26B131"], "donor": ["25G342"], "cpu": ["ssse3", "sse4.1", "sse4.2", "popcnt", "avx2"], "gpu": "any", "firmware": ["none"]}
+ "requires": {
+  "os": [
+   "26B131"
+  ],
+  "donor": [
+   "25G342"
+  ],
+  "cpu": [
+   "ssse3",
+   "sse4.1",
+   "sse4.2",
+   "popcnt",
+   "avx2"
+  ],
+  "gpu": "any",
+  "firmware": [
+   "none"
+  ]
+ }
 }

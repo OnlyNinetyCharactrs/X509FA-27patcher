@@ -273,7 +273,234 @@
     "EFI/OC/OpenCore.efi": "11ba0b763d765fb82187214d1fa2ee5a9330f851461c12e34d532b7b91097875",
     "EFI/OC/Tools/OpenShell.efi": "6ea28271b19d610e77fe9f7717479a4daff1d26ffdd33cfbc8995a3a9c3bca58"
    },
-   "pending": {}
+   "pending": {},
+   "kexts": {
+    "AppleALC.kext": {
+     "files": {
+      "Contents/Info.plist": "55a7b8ff8868f7eba08acda3d7926a28f0a797780fdd73b0e155f157e122b185",
+      "Contents/MacOS/AppleALC": "690b96189491b9d6f64aa552da6684714d80ade4ad4ec9027251c3257a2d16e8"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "1.9.8"
+    },
+    "AsusSMC.kext": {
+     "files": {
+      "Contents/Info.plist": "be7b1917f89866818d23edfb6c8afd8728c4b75aeaca20abaf297ebfb7e1ce74",
+      "Contents/MacOS/AsusSMC": "d6615dd9c28300f128f43f591e48cabf543640bc0d5a027207b8d24f89d15e89"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "1.4.1"
+    },
+    "BlueToolFixup.kext": {
+     "files": {
+      "Contents/Info.plist": "a0fcdb909add9c5201f1b188f0a8a70ded80a29f29b9b8a74960cc2aff8ed85a",
+      "Contents/MacOS/BlueToolFixup": "f3244382a43866138ff449b14f1e54fb069ad3e4b14cbc753858650efdbbce52"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "upstream": {
+      "pin": "BlueToolFixup.kext",
+      "kind": "oclp-payload",
+      "release": "https://github.com/acidanthera/BrcmPatchRAM/releases/tag/2.7.2 (executable byte-identical to the release zip)",
+      "source": "https://github.com/dortania/OpenCore-Legacy-Patcher/blob/3.0.0-rc.5/payloads/Kexts/Acidanthera/BlueToolFixup-v2.7.2-RELEASE.zip"
+     },
+     "version": "2.7.2"
+    },
+    "CpuTscSync.kext": {
+     "files": {
+      "Contents/Info.plist": "ff520713f68d57d693243ecd450cdefccacb219c3268a56b9d86ed689fea1e1c",
+      "Contents/MacOS/CpuTscSync": "e8d189862cf81fb1e5986479046a80e9b04ecd98ac99b3d2e065bab75ccb3b9a"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "1.1.2"
+    },
+    "IntelBTPatcher.kext": {
+     "files": {
+      "Contents/Info.plist": "c452e60a4655b8189719d7cd96b0e49499cb9144e568c4990041dfd23acbe4d5",
+      "Contents/MacOS/IntelBTPatcher": "a0f75047d3f33dcd6143bb3200a5a4ef99f163bb3435dd04757bd68547259322"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "2.4.0"
+    },
+    "IntelBluetoothFirmware.kext": {
+     "files": {
+      "Contents/Info.plist": "11ab8f27d377b4d5d1546fa3dbb4b01b6847576fd0156f98a758b85242d5c928",
+      "Contents/MacOS/IntelBluetoothFirmware": "e2b5ae657b93c5d746acaa40652f6af96a305a892111f1dd0c8ea6a717a6c109"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "2.4.0"
+    },
+    "Lilu.kext": {
+     "files": {
+      "Contents/Info.plist": "b7798755a2dda3006783341efa5837444ceda21c7a743651276e1accbb8d4dd3",
+      "Contents/MacOS/Lilu": "ff98508b40a1eb5fb477029db8886412520f8e39965279ea331c99e3d2e3b274"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "upstream": {
+      "pin": "Lilu.kext",
+      "kind": "oclp-payload",
+      "release": "https://github.com/acidanthera/Lilu/releases/tag/1.7.2 (executable byte-identical to the release zip)",
+      "source": "https://github.com/dortania/OpenCore-Legacy-Patcher/blob/3.0.0-rc.5/payloads/Kexts/Acidanthera/Lilu-v1.7.2-RELEASE.zip"
+     },
+     "version": "1.7.2"
+    },
+    "SMCBatteryManager.kext": {
+     "files": {
+      "Contents/Info.plist": "99f711358e27a5307f430472360ce99648f850bb0307ed84d7eaa6b014417f26",
+      "Contents/MacOS/SMCBatteryManager": "2f0b3525cd85e803b8247ff959f16e3f434d3b8126328e11086b9c0bfddf9216",
+      "Contents/Resources/SSDT-BATC.dsl": "e66bbd57e5c6ef0ddbc3a6e51f68fe875d84709b73d4772e1c193269f2a89e4b"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "1.3.8"
+    },
+    "SMCProcessor.kext": {
+     "files": {
+      "Contents/Info.plist": "82291d0ecdf69d81a535dba2c352dd74c1189d01b6bb0955e924ae27e69e0136",
+      "Contents/MacOS/SMCProcessor": "87b0c5497af7a4397180e351073ba047ff2683be95768f1f231589683e4edebe"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "1.3.8"
+    },
+    "SMCSuperIO.kext": {
+     "files": {
+      "Contents/Info.plist": "5e1226a295e16c7795bb5e18f4380b0850aad5ae7cd2f663cc468e3a7dda59e7",
+      "Contents/MacOS/SMCSuperIO": "b6f97313c7eb62aff2d70982880c47128296e69a6ab9af0c8ee7abe56fb664b5"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "1.3.8"
+    },
+    "USBToolBox.kext": {
+     "files": {
+      "Contents/Info.plist": "f6095d4d3b026aa05169a71b32313d343ab4ac114a2be667dd64479d6643cab3",
+      "Contents/MacOS/USBToolBox": "c5c8dc205a079ee3f90b7875fb5ff622e4f15d32f29cf519123dab2822c422b7"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)"
+    },
+    "UTBMap.kext": {
+     "files": {
+      "Contents/Info.plist": "21c5203533adea94aeb1c82ffb45fdadf740fd1ddce046cb95b298ed4fd340a1"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "1.1"
+    },
+    "VirtualSMC.kext": {
+     "files": {
+      "Contents/Info.plist": "6d3cf2e1ee61a428b3477cb332fbd285eba715ecfceb12a05cc7b3fda2b95f89",
+      "Contents/MacOS/VirtualSMC": "b55cd581b0127fe1a0ac050a69129ba5012b4547f6a9d1abfa3ad41849a2a246"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "upstream": {
+      "pin": "VirtualSMC.kext",
+      "kind": "acidanthera-release",
+      "source": "https://github.com/acidanthera/VirtualSMC/releases/download/1.3.8/VirtualSMC-1.3.8-RELEASE.zip"
+     },
+     "version": "1.3.8"
+    },
+    "VoodooI2C.kext": {
+     "files": {
+      "Contents/Info.plist": "5aebc0b113bed3e90a037398de1a80d2b48813c069c4d955200720057725235c",
+      "Contents/MacOS/VoodooI2C": "78213b539c31a158bd3fce3fea7bf0da8380c442a94f2b13ddd91d43717c9037",
+      "Contents/PlugIns/VoodooGPIO.kext/Contents/Info.plist": "e16709c9bc30545ed84857be7a1e7d88da4641349301d093ba62a421aa70812a",
+      "Contents/PlugIns/VoodooGPIO.kext/Contents/MacOS/VoodooGPIO": "4fabb5f4704f62956931abc84ea8248202d0a4a44546c7062a9e6665aa8423da",
+      "Contents/PlugIns/VoodooGPIO.kext/Contents/_CodeSignature/CodeResources": "6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b",
+      "Contents/PlugIns/VoodooI2CServices.kext/Contents/Info.plist": "d2673dc757b113df1df0ef1c8a218d80b9c5aef6abe5f515a64787a8cd10cc66",
+      "Contents/PlugIns/VoodooI2CServices.kext/Contents/MacOS/VoodooI2CServices": "20c1544ab48ea9fdfb3498436e23d76f11d309d5adcdc8a4da35f8e4be7945f5",
+      "Contents/PlugIns/VoodooI2CServices.kext/Contents/_CodeSignature/CodeResources": "6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b",
+      "Contents/PlugIns/VoodooInput.kext/Contents/Info.plist": "8eb279b036ced4bc790132d5839322b97f62d0a91f334092e6a098d7fed43f37",
+      "Contents/PlugIns/VoodooInput.kext/Contents/MacOS/VoodooInput": "fbdd452f575139cd32c56a4b059b794be884262fb8e335d469dd4bfe4004853f",
+      "Contents/PlugIns/VoodooInput.kext/Contents/_CodeSignature/CodeResources": "6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "2.9.1"
+    },
+    "VoodooI2CHID.kext": {
+     "files": {
+      "Contents/Info.plist": "5c9e6eea43bcfb48740a860b6a622579b7b837afe93825d093b38c3be206c807",
+      "Contents/MacOS/VoodooI2CHID": "65975f7018ef10e2f058f46492f52fe49a5e5e2680dc7cf66af12b167f1d7f0a",
+      "Contents/_CodeSignature/CodeResources": "6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "1.0"
+    },
+    "VoodooPS2Controller.kext": {
+     "files": {
+      "Contents/Info.plist": "8aa06881627cd459cdf293a2903037d2df47548ee5b3c66be179f86375fb3aa7",
+      "Contents/MacOS/VoodooPS2Controller": "f78d6bf95fb403eccdebf3590015606d5ce4ea73bb78c3f1f20f03ce037b4e24",
+      "Contents/PlugIns/VoodooInput.kext/Contents/Info.plist": "fd8d708b536ee2fc0937d96d2ec2346d18b61bf18d873ca39234b4257826f9bd",
+      "Contents/PlugIns/VoodooInput.kext/Contents/MacOS/VoodooInput": "0fc8f18ed84ac3ba5141e19c89e498cc53c05adbb1e29950783071064e59e1f6",
+      "Contents/PlugIns/VoodooInput.kext/Contents/_CodeSignature/CodeResources": "6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b",
+      "Contents/PlugIns/VoodooPS2Keyboard.kext/Contents/Info.plist": "2fc964e03056dbd290df3891f8d105eab9bdd471160db2cdf2b21fdd634fbf87",
+      "Contents/PlugIns/VoodooPS2Keyboard.kext/Contents/MacOS/VoodooPS2Keyboard": "b55758219af1b12b1c0e5e116ff1ee65dc5d8484086e5231103c242a5858a1e5",
+      "Contents/PlugIns/VoodooPS2Mouse.kext/Contents/Info.plist": "7618e2f0e2fcfa0472fa4b34781920fb478ec55a82e6979d5fc0dcede00f43f7",
+      "Contents/PlugIns/VoodooPS2Mouse.kext/Contents/MacOS/VoodooPS2Mouse": "d729d7ba0def0e3c71ded9b4908a1752ac4784c93e631fc7f07fcf7b9fdf89e2",
+      "Contents/PlugIns/VoodooPS2Trackpad.kext/Contents/Info.plist": "1ec54c8c364bbd407c772039b33e38e538752b9de84f6320ee5c43050aedd9f0",
+      "Contents/PlugIns/VoodooPS2Trackpad.kext/Contents/MacOS/VoodooPS2Trackpad": "718585e226a091298ad1c5a674e53205be30249979838cea1ba18eb298175eb1"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "2.3.7"
+    },
+    "WhateverGreen.kext": {
+     "files": {
+      "Contents/Info.plist": "6e973a3dc47f4b707828cb8f790f3a4cc4e32d9b01accfcb6c2433f8e6cffb45",
+      "Contents/MacOS/WhateverGreen": "17944705056d6d929661da2b60dd859e753228aad3ea96a3e8d0d803bc30bd45"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "version": "1.7.1"
+    },
+    "itlwm.kext": {
+     "files": {
+      "Contents/MacOS/itlwm": "63952b0b7373e6a7e75a9a4f8ab0789a52a48ceb99bb0c8d0f387004d487690b"
+     },
+     "kind": "user-efi",
+     "note": "pinned as found in the reference EFI; not compared with the upstream release",
+     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
+     "redacted": {
+      "Contents/Info.plist": {
+       "rule": "plist-redact",
+       "keys": [
+        "ssid",
+        "password"
+       ],
+       "sha256": "f404106434029c9ff0f30b351b854e3dcd9c6c89e4b2bdd4af247e7d3259c36b",
+       "blanked_sha256": "ad007857e28c40d72dce7dba5df7a0de884eab4d1a5b20eac01fd069e4a5e580"
+      }
+     },
+     "version": "2.3.0"
+    }
+   }
   },
   "opencore_reasons": {
    "acpi:SSDT-AWAC.aml": "UNTRACED: loaded by the user's working EFI for this laptop; an AWAC SSDT normally switches the firmware's AWAC clock off so the legacy RTC is used, which macOS needs on 300-series-and-later platforms. Its source and its match to the DSDT of BIOS X509FA.306 are not recorded; disassembling it against that DSDT settles it.",
@@ -553,21 +780,12 @@
    },
    "itlwm.kext": {
     "files": {
+     "Contents/Info.plist": "ad007857e28c40d72dce7dba5df7a0de884eab4d1a5b20eac01fd069e4a5e580",
      "Contents/MacOS/itlwm": "63952b0b7373e6a7e75a9a4f8ab0789a52a48ceb99bb0c8d0f387004d487690b"
     },
     "kind": "user-efi",
     "note": "pinned as found in the reference EFI; not compared with the upstream release",
     "source": "the VivoBook X509FA reference EFI (docs: tools/x509fa-efi/README.md)",
-    "redacted": {
-     "Contents/Info.plist": {
-      "rule": "plist-redact",
-      "keys": [
-       "ssid",
-       "password"
-      ],
-      "sha256": "f404106434029c9ff0f30b351b854e3dcd9c6c89e4b2bdd4af247e7d3259c36b"
-     }
-    },
     "version": "2.3.0"
    }
   }

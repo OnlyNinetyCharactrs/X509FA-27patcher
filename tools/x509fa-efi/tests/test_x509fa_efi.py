@@ -492,7 +492,8 @@ class Redaction(unittest.TestCase):
         whole['itlwm.kext'] = dict(whole['itlwm.kext'], files=dict(
             whole['itlwm.kext']['files'], **{'Contents/Info.plist': X['digest'](plistlib.dumps(wifi_data()))}))
         del whole['itlwm.kext']['redacted']
-        path.write_text(json.dumps(dict(model='x', platform_data=dict(x509fa_efi=self.pins, kext_provenance=whole))))
+        legacy = {k: v for k, v in self.pins.items() if k != 'kexts'}                 # the older layout: no kexts key
+        path.write_text(json.dumps(dict(model='x', platform_data=dict(x509fa_efi=legacy, kext_provenance=whole))))
 
         def cli(*argv):
             out, err = io.StringIO(), io.StringIO()
@@ -501,7 +502,7 @@ class Redaction(unittest.TestCase):
             return code, out.getvalue(), err.getvalue()
         code, out, err = cli('pin', self.root, '--target', path, '--write')
         self.assertEqual(code, 1)                                              # a whole-file pin goes away: asked for
-        self.assertIn('1 pins added, 0 changed, 1 dropped', out)
+        self.assertIn('2 pins added, 0 changed, 1 dropped', out)                 # redacted and blanked in, whole out
         self.assertIn('--accept-changes', err)
         self.assertEqual(cli('pin', self.root, '--target', path, '--write', '--accept-changes')[0], 0)
         written = path.read_text()
@@ -509,6 +510,74 @@ class Redaction(unittest.TestCase):
         for secret in ('fake-net-one', 'fake-pass-one'):
             self.assertNotIn(secret, written)
         self.assertEqual(cli('verify', self.root, '--target', path)[0], 0)
+
+
+class AssemblyView(unittest.TestCase):
+    """The reference pins and the provenance hao-opencore sees when the image is assembled."""
+    INFO = 'EFI/OC/Kexts/itlwm.kext/Contents/Info.plist'
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = make_wifi_reference(Path(self.tmp.name))
+        self.pins, self.provenance = pinned(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_the_pins_keep_the_reference_view_and_the_redacted_entry_pins_the_blanked_file(self):
+        self.assertIs(self.pins['kexts'], self.provenance)
+        red = self.provenance['itlwm.kext']['redacted']['Contents/Info.plist']
+        raw = (self.root/self.INFO).read_bytes()
+        blanked = X['blanked_bytes'](raw, X['NETWORK_KEYS'])
+        self.assertEqual(red['blanked_sha256'], X['digest'](blanked))
+        self.assertNotEqual(red['blanked_sha256'], X['digest'](raw))
+        value = plistlib.loads(blanked)
+        for net in value['IOKitPersonalities']['itlwm']['WiFiConfig'].values():
+            self.assertEqual((net['ssid'], net['password']), ('', ''))
+        self.assertEqual(value['Notes'], {'password': 'not-a-network-entry'})         # a dict with one key is not a network
+
+    def test_blanked_bytes_do_not_depend_on_the_credentials(self):
+        one = X['blanked_bytes'](plistlib.dumps(wifi_data([('a', 'b'), ('c', 'd')])), X['NETWORK_KEYS'])
+        two = X['blanked_bytes'](plistlib.dumps(wifi_data([('x' * 40, 'y' * 60), ('', 'z')])), X['NETWORK_KEYS'])
+        self.assertEqual(one, two)
+        changed = X['blanked_bytes'](plistlib.dumps(wifi_data(mutate=lambda d: d.update(Extra=1))), X['NETWORK_KEYS'])
+        self.assertNotEqual(one, changed)
+        with self.assertRaisesRegex(ValueError, 'not a readable plist'):
+            X['blanked_bytes'](b'junk', X['NETWORK_KEYS'])
+
+    def test_the_assembly_view_pins_the_blanked_file_whole_and_holds_no_redaction(self):
+        view = X['assembly_provenance'](self.provenance)
+        entry = view['itlwm.kext']
+        self.assertNotIn('redacted', entry)
+        self.assertEqual(entry['files']['Contents/Info.plist'], self.provenance['itlwm.kext']['redacted']['Contents/Info.plist']['blanked_sha256'])
+        self.assertEqual(entry['files']['Contents/MacOS/itlwm'], self.provenance['itlwm.kext']['files']['Contents/MacOS/itlwm'])
+        self.assertEqual(view['Foo.kext'], self.provenance['Foo.kext'])               # every other kext as it is
+        self.assertIn('redacted', self.provenance['itlwm.kext'])                       # the input is not changed
+
+    def test_the_blanked_esp_copy_satisfies_hao_opencores_whole_file_check(self):
+        """Blank the file the way opencore-x509fa does, and hao-opencore's check passes on the assembly view."""
+        raw = (self.root/self.INFO).read_bytes()
+        (self.root/self.INFO).write_bytes(X['blanked_bytes'](raw, X['NETWORK_KEYS']))
+        cfg = plistlib.loads((self.root/'EFI/OC/Config.plist').read_bytes())
+        view = X['assembly_provenance'](self.provenance)
+        self.assertEqual(REASONS['provenance_problems'](cfg, self.root/'EFI/OC/Kexts', view), [])
+        (self.root/self.INFO).write_bytes(raw)                                          # credentials back in: refused
+        self.assertEqual(len(REASONS['provenance_problems'](cfg, self.root/'EFI/OC/Kexts', view)), 1)
+
+    def test_pin_writes_both_views_and_verify_reads_the_reference_one(self):
+        path = Path(self.tmp.name)/'target.json'
+        path.write_text(json.dumps(dict(model='x', platform_data={})))
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(X['main'](['pin', str(self.root), '--target', str(path), '--write']), 0)
+            self.assertEqual(X['main'](['verify', str(self.root), '--target', str(path)]), 0)
+        data = json.loads(path.read_text())['platform_data']
+        self.assertIn('redacted', data['x509fa_efi']['kexts']['itlwm.kext'])
+        self.assertNotIn('redacted', data['kext_provenance']['itlwm.kext'])
+        self.assertEqual(data['kext_provenance'], X['assembly_provenance'](data['x509fa_efi']['kexts']))
+        text = json.dumps(data)
+        for secret in ('fake-net-one', 'fake-pass-one', X['digest']((self.root/self.INFO).read_bytes())):
+            self.assertNotIn(secret, text)
 
 
 class CommandLine(unittest.TestCase):

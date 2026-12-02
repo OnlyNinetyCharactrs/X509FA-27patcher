@@ -115,9 +115,10 @@ def build_x509fa(recipe, target, opencore, selected, reference, out, allow_pendi
     module = runpy.run_path(str(X509FA_MODULE))
     lock = runpy.run_path(str(ROOT/'pipeline/lock.py'))
     data = recipe.get('platform_data', {})
-    pins, provenance = data.get('x509fa_efi'), data.get('kext_provenance')
+    pins = data.get('x509fa_efi')
+    provenance = (pins or {}).get('kexts')           # the reference's kext pins; "kext_provenance" is the assembly view
     if not pins or not provenance:
-        raise ValueError('target %s: platform_data needs "x509fa_efi" and "kext_provenance" (the pins)' % target.stem)
+        raise ValueError('target %s: platform_data needs "x509fa_efi" with its "kexts" (the pins)' % target.stem)
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='efi-build-', dir=out.parent) as temporary:
         work = Path(temporary)/'esp'

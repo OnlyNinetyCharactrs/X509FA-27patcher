@@ -6,11 +6,14 @@ owner's own EFI. It does four things and proves it did nothing else:
 1. CryptexFixup.kext, from the pinned OCLP source (the bytes hao-opencore's kext-provenance pins), loaded right after Lilu;
 2. the boot-args this EFI lacks and the image needs, appended once each (existing arguments are never removed or reordered);
 3. csr-active-config 0x803, which hao-opencore does not set;
-4. NVRAM.Delete for boot-args and csr-active-config, so OpenCore replaces values an earlier boot stored.
+4. NVRAM.Delete for boot-args and csr-active-config, so OpenCore replaces values an earlier boot stored;
+5. the Wi-Fi networks of each kext file the target pins redacted (itlwm's Info.plist) blanked in the image's ESP, so
+   the image does not carry the owner's network password and hao-opencore's whole-file check has pinned bytes to compare.
 
 Everything is checked before anything is written: the config must be the pinned reference EFI's (its SHA256 without the
 machine identity, platform_data.x509fa_efi.config), the OCLP payload and each file of the bundle must match their pinned
-SHA256, no argument may clash with one already set. After the edits the config, with those four places removed, must be
+SHA256, no argument may clash with one already set, each redacted kext file must be the pinned plist apart from its
+credentials and must blank to exactly the pinned bytes. After the edits the config, with those four places removed, must be
 identical to the one that came in: the SMBIOS identity, the drivers, the APFS settings and the kernel patches are
 never touched. A record of the run (hashes, no identity) is written for the build's output.
 
@@ -97,6 +100,48 @@ def check_base(config, target):
         differ = [k for k in sorted(set(now) | set(pins['sections'])) if now.get(k) != pins['sections'].get(k)]
         raise SystemExit('%s: the ESP config is not the pinned reference EFI config (differs in: %s)'
                          % (NAME, ', '.join(differ)))
+
+
+def redact_plist(value, keys):
+    """VALUE with, in every dict that holds all of KEYS, their values emptied (as tools/x509fa-efi; a test keeps the two in step)."""
+    if isinstance(value, dict):
+        out = {k: redact_plist(v, keys) for k, v in value.items()}
+        if all(k in out for k in keys):
+            for k in keys:
+                if isinstance(out[k], (str, bytes, bytearray)):
+                    out[k] = b'' if isinstance(out[k], (bytes, bytearray)) else ''
+        return out
+    if isinstance(value, list):
+        return [redact_plist(v, keys) for v in value]
+    return value
+
+
+def load_plist(data, what):
+    try:
+        return plistlib.loads(data)
+    except Exception as error:
+        raise SystemExit('%s: %s is not a readable plist (%s)' % (NAME, what, type(error).__name__)) from None
+
+
+def blanking_plan(esp, target):
+    """[(path, blanked bytes)] for each kext file the target pins redacted. Refuses unless the file is the pinned plist
+    apart from its credentials and blanks to exactly the pinned bytes; reads, writes nothing."""
+    plan = []
+    for name, entry in sorted(((target.get('x509fa_efi') or {}).get('kexts') or {}).items()):
+        for inside, pin in sorted(entry.get('redacted', {}).items()):
+            where = '%s/%s/%s' % (KEXTS, name, inside)
+            path = esp/where
+            if not path.is_file():
+                raise SystemExit('%s: %s is pinned redacted and is not in the ESP' % (NAME, where))
+            keys = pin['keys']
+            value = load_plist(path.read_bytes(), where)
+            if sha(canonical(redact_plist(value, keys))) != pin['sha256']:
+                raise SystemExit('%s: %s differs from its pin in more than its credentials' % (NAME, where))
+            blanked = plistlib.dumps(redact_plist(value, keys))
+            if sha(blanked) != pin['blanked_sha256']:
+                raise SystemExit('%s: %s blanked is not the pinned bytes (another plistlib?)' % (NAME, where))
+            plan.append((path, where, blanked, pin['blanked_sha256']))
+    return plan
 
 
 def key_of(arg):
@@ -197,6 +242,7 @@ def apply(esp, oclp_tar, target_path, record_path=None, data=None):
     before = copy.deepcopy(config)
     check_base(config, target)
     files = cryptex_files(oclp_tar, data)                  # everything is checked before anything is written
+    blanking = blanking_plan(esp, target)
     added = ensure_boot_args(config, [a['arg'] for a in data['boot_args']['ensure']])
     sip_before, sip_after = set_sip(config, data['sip'])
     deleted = ensure_delete(config, list(data['nvram_delete']))
@@ -209,6 +255,8 @@ def apply(esp, oclp_tar, target_path, record_path=None, data=None):
     for path, content in files.items():
         (bundle/path).parent.mkdir(parents=True, exist_ok=True)
         (bundle/path).write_bytes(content)
+    for path, _, blanked, _ in blanking:
+        path.write_bytes(blanked)
     config_path.write_bytes(plistlib.dumps(config))
     record = dict(
         schema=1, recipe=NAME, script_sha256=sha(Path(__file__).read_bytes()), data_sha256=sha(canonical(data)),
@@ -218,6 +266,7 @@ def apply(esp, oclp_tar, target_path, record_path=None, data=None):
         cryptexfixup=dict(files={p: sha(b) for p, b in sorted(files.items())},
                           payload_zip_sha256=data['cryptexfixup']['oclp_payload_zip_sha256'],
                           inserted_at_kernel_add_index=position),
+        blanked_files={where: pinned for _, where, _, pinned in blanking},
         boot_args_added=added, sip=dict(before=sip_before, after=sip_after), nvram_delete_added=deleted,
         untouched=sorted(k for k in before if sha(canonical(before[k])) == sha(canonical(config[k]))),
         scope='host-side checks only: nothing here has been booted')

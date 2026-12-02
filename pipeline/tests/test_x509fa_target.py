@@ -166,20 +166,30 @@ class Pins(unittest.TestCase):
                 self.assertRegex(sha, r'^[0-9a-f]{64}$', '%s/%s' % (name, path))
 
     def test_files_that_hold_secrets_are_pinned_redacted_and_never_whole(self):
+        """The reference view (x509fa_efi.kexts) pins a secret-bearing file redacted, never whole; no hash of the whole file."""
+        kexts = DATA['x509fa_efi']['kexts']
         for bundle, inside in MODULE['REDACTED_FILES'].items():
-            entry = DATA['kext_provenance'][bundle]
             for path, keys in inside.items():
-                self.assertNotIn(path, entry['files'], 'a whole-file hash of %s/%s' % (bundle, path))
-                pinned = entry['redacted'][path]
+                self.assertNotIn(path, kexts[bundle]['files'], 'a whole-file hash of %s/%s' % (bundle, path))
+                pinned = kexts[bundle]['redacted'][path]
                 self.assertEqual((pinned['rule'], pinned['keys']), ('plist-redact', list(keys)))
                 self.assertRegex(pinned['sha256'], r'^[0-9a-f]{64}$')
-        # only itlwm's network file is redacted, and nothing else in any entry is
-        self.assertEqual({n: sorted(e['redacted']) for n, e in DATA['kext_provenance'].items() if 'redacted' in e},
+                self.assertRegex(pinned['blanked_sha256'], r'^[0-9a-f]{64}$')
+                self.assertNotEqual(pinned['sha256'], pinned['blanked_sha256'])
+        self.assertEqual({n: sorted(e['redacted']) for n, e in kexts.items() if 'redacted' in e},
                          {'itlwm.kext': ['Contents/Info.plist']})
-        self.assertEqual(sorted(DATA['kext_provenance']['itlwm.kext']['files']), ['Contents/MacOS/itlwm'])
+        self.assertEqual(sorted(kexts['itlwm.kext']['files']), ['Contents/MacOS/itlwm'])
         text = json.dumps(TARGET)
         for word in ('"ssid"', '"password"'):
             self.assertEqual(text.count(word), 1, word)         # only in the rule's list of keys to redact
+
+    def test_the_assembly_view_is_derived_from_the_reference_view(self):
+        """kext_provenance (what hao-opencore checks at assembly) = the reference's kext pins with a redacted file pinned
+        whole as its blanked bytes, which opencore-x509fa writes; it holds no redaction and no secret."""
+        self.assertEqual(DATA['kext_provenance'], MODULE['assembly_provenance'](DATA['x509fa_efi']['kexts']))
+        blanked = DATA['x509fa_efi']['kexts']['itlwm.kext']['redacted']['Contents/Info.plist']['blanked_sha256']
+        self.assertEqual(DATA['kext_provenance']['itlwm.kext']['files']['Contents/Info.plist'], blanked)
+        self.assertEqual([n for n, e in DATA['kext_provenance'].items() if 'redacted' in e], [])
 
     def test_upstream_claims_are_those_of_hao_opencores_pins(self):
         """A kext claiming an upstream origin has exactly hao-opencore's pinned files; the claim is those pins' words."""

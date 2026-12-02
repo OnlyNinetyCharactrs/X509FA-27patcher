@@ -54,15 +54,14 @@ empty ones of the same type, and hash what is left (`kext_provenance.itlwm.kext.
   falls back to a whole-file hash.
 - The build copies the file as it is, credentials included. Its record lists it under `redacted_files` with the
   redacted SHA256 only, never with a hash of the whole file.
-- **Open item: hao-opencore's own provenance check.** `patches/hao-opencore/apply.sh` runs
-  `config_reasons.py check --kexts` on every assembly, and that check compares each kext file's whole SHA256. It has
-  no whole-file pin to compare for `itlwm.kext/Contents/Info.plist` (there must be none: it would be a hash of a
-  password), so an assembly is refused on that one file, whatever the credentials. The check belongs to the
-  `hao-opencore` recipe, which is `product` and validated against a digest of its sources; editing it forces that
-  recipe back to NEEDS VALIDATION for every target. So it is deliberately **not** changed here. The fix is a small,
-  opt-in "redacted" rule in that checker (the same rule as `redact_plist` / `redacted_sha256` here, so both compute the
-  same hash), made together with the next change that has to touch and re-validate hao-opencore. `verify`, `pin`
-  and the build do not depend on it.
+- **Two views of the kext pins.** The reference view, `x509fa_efi.kexts`, pins `itlwm.kext/Contents/Info.plist` redacted
+  (and its `blanked_sha256`); `verify`, `pin` and the build use it. `kext_provenance` is what hao-opencore's check reads
+  when the image is assembled; `assembly_provenance` derives it from the first: the redacted file is pinned whole as its
+  *blanked* bytes. hao-opencore's check compares whole files, so `opencore-x509fa` writes those blanked bytes into the
+  image's ESP (the Wi-Fi networks emptied, everything else as it was, only after checking the file is the pinned plist
+  apart from its credentials). The `blanked_sha256` is a hash of a file with no credentials in it. Consequence: the image's
+  ESP does not carry the owner's network password; add networks after the first boot (HeliPort). The build of the
+  reference copy itself is unchanged (credentials included); only the image's ESP is blanked.
 
 ### Pending pins
 

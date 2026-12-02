@@ -16,6 +16,7 @@ and proves it changed nothing else.
 | boot-arg `ipc_control_port_options=0` | hao-opencore's declared boot-args carry it from OCLP's base config, which this EFI is not | same words as `hao-opencore/edits/config.json` (a test compares them) |
 | boot-arg `alcid=48` (guard) | the reference's AppleALC layout. hao-opencore keeps it (it only drops its own list); this keeps it if that changes | the pinned reference config; `hao-opencore/apply.sh` (a test runs its script) |
 | `csr-active-config` `03080000` (SIP 0x803) | the image installs modified System files and kexts. hao-opencore does not set it; this EFI's is `00000000` | `hao-opencore/src/config-reasons.json`, same value and words |
+| itlwm's Wi-Fi networks blanked in the ESP | hao-opencore's check compares kext files whole; the networks cannot be pinned (they are the owner's) and should not be in an image anyway | the target's redacted pin and its `blanked_sha256` (`tools/x509fa-efi/README.md`); the recipe checks the plist is the pinned one apart from its credentials and blanks to exactly the pinned bytes |
 | `NVRAM.Delete`: `boot-args`, `csr-active-config` | OpenCore sets a variable only if it is not present or is in Delete: the reference's boots have stored `00000000` | OpenCore 1.0.8 Configuration.pdf, NVRAM, Add |
 
 Existing boot arguments are never removed, reordered or rewritten; a wanted `key=value` whose key is already set to
@@ -138,12 +139,14 @@ NEEDS VALIDATION. Host-side only. What has run (2026-11-30): the unit tests; the
 strict x509fa base build) with the **real pinned `oclp_source`** (rebuilt by `pipeline/unpack/build-tools oclp-source-rebuild`
 from upstream OCLP `e2107e05` and `target.patch`; its sha256 equals the row's `ff509df0…`), then hao-opencore's own config
 script, its reasons check and `ocvalidate` 1.0.8. All real pins matched, every element has a reason, and 19 of 20 kext
-bundles passed hao-opencore's provenance comparison; the twentieth, `itlwm.kext`, is the open item described in
-`tools/x509fa-efi/README.md`. No image has been assembled with this recipe and nothing has been booted on the VivoBook.
+bundles passed hao-opencore's provenance comparison; the twentieth, `itlwm.kext`, passed once the recipe blanked its
+networks (the next revision, r2). No image has been assembled with this recipe and nothing has been booted on the VivoBook.
 Whether CryptexFixup's APFS patch applies on macOS 27 on AVX2 hardware, whether the repairs are needed or harmless on
 Whiskey Lake, and whether `MacBookPro15,2` is acceptable are open until a boot.
 
 ## Revisions
 
+- r2 Blanks the Wi-Fi networks of each kext file the target pins redacted (itlwm's Info.plist) in the image's ESP, so
+  hao-opencore's whole-file provenance check passes for all 20 enabled kext bundles on the real pinned inputs.
 - r1 First revision: CryptexFixup (pinned), `-crypt_force_avx`, `ipc_control_port_options=0`, the `alcid=48` guard, SIP
   0x803 and the NVRAM.Delete keys; checks that the config is the pinned reference and that nothing else changed.
